@@ -713,6 +713,12 @@ func (i *Instance) IdleBlockers() []string {
 	if err != nil {
 		return append(blockers, err.Error())
 	}
+	// An open dashboard holds control clients of its own. Only a person counts.
+	if ts := i.GetTmuxSession(); view.Attached && ts != nil {
+		if attached, err := ts.HumanClientAttached(); err == nil {
+			view.Attached = attached
+		}
+	}
 	blockers = append(blockers, idleRefreshPaneBlockers(i.Tool, view)...)
 	if i.Tool == "claude" {
 		if timer := idleRefreshTimers(i, time.Now()); timer != "" {

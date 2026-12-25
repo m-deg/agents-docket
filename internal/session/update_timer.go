@@ -115,8 +115,8 @@ func PlanUpdateTimerRepoint(cfg update.TimerConfig, r update.Runner, offReason s
 // InstalledBackgroundServices lists the unit files (Linux, in
 // cfg.SystemdUserDir) or plists (macOS, in cfg.LaunchAgentsDir) of the
 // background services agent-deck installs that run agent-deck and exist
-// on disk: the notify daemon, every conductor heartbeat and the
-// standing-orders tick. The update timer has its own heal, and the
+// on disk: the notify daemon, every conductor heartbeat, the
+// standing-orders tick and the docket tick. The update timer has its own heal, and the
 // conductor bridge always passed its config dir.
 func InstalledBackgroundServices(cfg update.TimerConfig) []update.ServiceFile {
 	var out []update.ServiceFile
@@ -142,11 +142,13 @@ func InstalledBackgroundServices(cfg update.TimerConfig) []update.ServiceFile {
 		add("notify daemon", filepath.Join(dir, systemdTransitionNotifierServiceName))
 		addGlob("conductor heartbeat", dir, strings.TrimSuffix(SystemdHeartbeatServiceName(""), ".service"), ".service")
 		add("standing-orders tick", filepath.Join(dir, SystemdOrdersServiceName()))
+		add("docket tick", filepath.Join(dir, docketUnitBase+".service"))
 	case "darwin":
 		dir := cfg.LaunchAgentsDir
 		add("notify daemon", filepath.Join(dir, TransitionNotifierLaunchdPlistName+".plist"))
 		addGlob("conductor heartbeat", dir, HeartbeatPlistLabel(""), ".plist")
 		add("standing-orders tick", filepath.Join(dir, ordersLaunchdLabel+".plist"))
+		add("docket tick", filepath.Join(dir, docketLaunchdLabel+".plist"))
 	}
 	return out
 }

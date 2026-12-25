@@ -1,0 +1,11 @@
+Usage: agentdocket repeat <session> "<schedule>" "<prompt>"
+       agentdocket repeat [list]
+       agentdocket repeat pause|resume|skip|run|remove <number>
+
+Send a prompt to a session on a schedule. It is typed when the agent is idle, and
+a stopped session is reopened first. "skip" leaves out the next run and "run"
+sends the prompt now.
+
+<session>  An ID, a title, or . for the session you are in.
+<schedule> "every 30m", "daily 09:00", "weekdays 09:00", "weekends 10:00" or
+           "mon,thu 14:30". The shortest interval is 5 minutes.

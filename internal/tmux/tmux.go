@@ -1917,6 +1917,15 @@ func (s *Session) AllPanesDead() bool {
 	return allPanesDeadFromList(string(out))
 }
 
+// Panes counts the panes in all windows of the session, and those whose
+// process still runs. Unlike AllPanesDead it reports a failed listing.
+func (s *Session) Panes() (total, live int, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), hasSessionProbeTimeout)
+	defer cancel()
+	out, err := commandOutput(s.tmuxCmdContext(ctx, "list-panes", "-s", "-t", exactSessionTarget(s.TmuxName()), "-F", "#{pane_dead}"))
+	return strings.Count(string(out), "\n"), strings.Count(string(out), "0"), err
+}
+
 // exactSessionTarget turns a plain session name into a target for commands
 // that take a target-pane or target-window (list-panes, display-message).
 // A bare "-t NAME" there is tried as a window of the current session before

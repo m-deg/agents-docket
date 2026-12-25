@@ -186,6 +186,7 @@ func migrationItems() ([]MigrationItem, error) {
 		"worker-scratch",
 		"recall.db",
 		"recall",
+		"docket.json",
 	} {
 		if err := add(CategoryData, dataDir, name); err != nil {
 			return nil, err

@@ -47,6 +47,7 @@ For task-oriented examples see the [CLI guide](../../skills/agent-deck/reference
 - [`debug-dump`](#agent-deck-debug-dump)
 - [`deepseek`](#agent-deck-deepseek)
 - [`discover`](#agent-deck-discover)
+- [`docket`](#agent-deck-docket)
 - [`doctor`](#agent-deck-doctor)
 - [`events`](#agent-deck-events)
 - [`feedback`](#agent-deck-feedback)
@@ -97,6 +98,7 @@ For task-oriented examples see the [CLI guide](../../skills/agent-deck/reference
 - [`msg`](#agent-deck-msg)
 - [`mv`](#agent-deck-mv)
 - [`needs-me`](#agent-deck-needs-me)
+- [`next`](#agent-deck-next)
 - [`notify-daemon`](#agent-deck-notify-daemon)
 - [`oc`](#agent-deck-oc)
   - [`oc bridge`](#agent-deck-oc-bridge)
@@ -122,6 +124,8 @@ For task-oriented examples see the [CLI guide](../../skills/agent-deck/reference
 - [`perf`](#agent-deck-perf)
 - [`pi-hooks`](#agent-deck-pi-hooks)
 - [`plugin`](#agent-deck-plugin)
+- [`postpone`](#agent-deck-postpone)
+- [`priority`](#agent-deck-priority)
 - [`profile`](#agent-deck-profile)
   - [`profile create`](#agent-deck-profile-create)
   - [`profile default`](#agent-deck-profile-default)
@@ -166,6 +170,7 @@ For task-oriented examples see the [CLI guide](../../skills/agent-deck/reference
 - [`remote-agent`](#agent-deck-remote-agent)
 - [`remove`](#agent-deck-remove)
 - [`rename`](#agent-deck-rename)
+- [`repeat`](#agent-deck-repeat)
 - [`rm`](#agent-deck-rm)
 - [`run-task`](#agent-deck-run-task)
 - [`secret`](#agent-deck-secret)
@@ -369,6 +374,11 @@ Commands:
   conductor        Manage conductor meta-agent orchestration
   triggers         What wakes each session: jobs, heartbeats, channels (docs/triggers.md)
   orders           Standing orders: cheap checks that wake a conductor only on change (docs/orders.md)
+  next             The session to look at now, by priority and wait (docs/docket.md)
+  priority         Set a session to p0, p1, p2 or p3
+  postpone         Hide a session until a time, then bring it back
+  repeat           Send a prompt to a session on a schedule
+  docket           Priorities, postponed sessions and repeats; install the timer
   agents           List adopted agents, grouped by machine
   agent            Adopt and inspect agent definitions
   telegram-doctor  Audit channel-owning sessions for telegram drops (#1138)
@@ -1437,6 +1447,21 @@ bidi and invisible characters are removed):
 Examples:
   agent-deck discover
   agent-deck discover --json --days 30 --limit 50
+```
+
+## agent-deck docket
+
+```text
+Usage: agentdocket docket [list] [--json]
+       agentdocket docket tick
+       agentdocket docket transfer <session> <session that replaces it>
+       agentdocket docket install|uninstall
+
+List priorities, postponed sessions and repeats. "tick" applies what is due, which
+the timer does every minute. "transfer" hands a session's entry to the session
+that replaces it. "install" and "uninstall" manage this computer's timer.
+
+See also: agentdocket next, priority, postpone and repeat, each with --help.
 ```
 
 ## agent-deck doctor
@@ -2620,6 +2645,19 @@ A remote is asked for its configured profile only; local: every profile.
     	Time budget per host (local profile or remote), at most 3s (default 3s)
 ```
 
+## agent-deck next
+
+```text
+Usage: agentdocket next [--all] [--json]
+
+Show the session to look at now, on this computer or a remote: the most urgent
+first, then the one that waits longest.
+
+Options:
+  --all   List every session that waits for you, in that order
+  --json  Output as JSON
+```
+
 ## agent-deck notify-daemon
 
 ```text
@@ -2963,6 +3001,33 @@ Examples:
   agent-deck plugin attached my-project
   agent-deck plugin attach my-project octopus --restart
   agent-deck plugin detach my-project discord
+```
+
+## agent-deck postpone
+
+```text
+Usage: agentdocket postpone <session> <when> [--note text]
+       agentdocket postpone <session> off
+
+Stop and hide a session until then. It returns with its conversation reopened.
+A session that is working is hidden when its work ends. "off" brings it back now.
+This works for Claude and Codex sessions.
+
+<session>  An ID, a title, or . for the session you are in.
+<when>     45m, 3h, 2d, 1w, 14:30, tomorrow, "fri 16:00" or "2027-01-05 08:30".
+           A day without a time means 09:00.
+```
+
+## agent-deck priority
+
+```text
+Usage: agentdocket priority <session> [p0|p1|p2|p3|off]
+
+Show, set or clear a session's priority. P0 is the most urgent. A session in a
+group named p0 to p3 has that priority until you set another. Sessions without a
+priority rank with P2.
+
+<session>  An ID, a title, or . for the session you are in.
 ```
 
 ## agent-deck profile
@@ -3797,6 +3862,22 @@ Examples:
   agent-deck rename abc12345 "New Name"
   agent-deck rename "Old Name" "New Name"
   agent-deck -p work rename abc12345 "New Name"   # Rename in 'work' profile
+```
+
+## agent-deck repeat
+
+```text
+Usage: agentdocket repeat <session> "<schedule>" "<prompt>"
+       agentdocket repeat [list]
+       agentdocket repeat pause|resume|skip|run|remove <number>
+
+Send a prompt to a session on a schedule. It is typed when the agent is idle, and
+a stopped session is reopened first. "skip" leaves out the next run and "run"
+sends the prompt now.
+
+<session>  An ID, a title, or . for the session you are in.
+<schedule> "every 30m", "daily 09:00", "weekdays 09:00", "weekends 10:00" or
+           "mon,thu 14:30". The shortest interval is 5 minutes.
 ```
 
 ## agent-deck rm

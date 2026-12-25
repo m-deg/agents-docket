@@ -547,6 +547,25 @@ func handleSessionArchive(profile string, args []string) {
 		}
 	}
 
+	if err := archiveSession(storage, inst); err != nil {
+		out.Error(err.Error(), ErrCodeInvalidOperation)
+		exitCLI(1)
+	}
+
+	result := map[string]interface{}{
+		"success":  true,
+		"id":       inst.ID,
+		"title":    inst.Title,
+		"archived": true,
+	}
+	if conditionalArchiveRequested(fs) {
+		result["outcome"] = archiveOutcomeCompleted
+	}
+	out.Success(fmt.Sprintf("Archived session: %s", inst.Title), result)
+}
+
+// archiveSession stops the session and hides it from the active lists.
+func archiveSession(storage *session.Storage, inst *session.Instance) error {
 	// Only kill a live tmux session. Killing an already-dead session returns a
 	// fatal error that would abort the archive (see idempotent-Kill history),
 	// so gate on Exists() the way handleSessionStop does. Kill() sets
@@ -568,8 +587,7 @@ func handleSessionArchive(profile string, args []string) {
 	if inst.Exists() {
 		adoptLiveCodexIdentity(storage, inst)
 		if err := inst.Kill(); err != nil {
-			out.Error(fmt.Sprintf("failed to stop session: %v", err), ErrCodeInvalidOperation)
-			exitCLI(1)
+			return fmt.Errorf("failed to stop session: %w", err)
 		}
 	} else {
 		inst.MarkStopped()
@@ -577,20 +595,9 @@ func handleSessionArchive(profile string, args []string) {
 
 	inst.SetArchivedAtThreadSafe(time.Now().UTC())
 	if err := persistArchivedCLI(storage, inst, true); err != nil {
-		out.Error(fmt.Sprintf("failed to persist archive: %v", err), ErrCodeInvalidOperation)
-		exitCLI(1)
+		return fmt.Errorf("failed to persist archive: %w", err)
 	}
-
-	result := map[string]interface{}{
-		"success":  true,
-		"id":       inst.ID,
-		"title":    inst.Title,
-		"archived": true,
-	}
-	if conditionalArchiveRequested(fs) {
-		result["outcome"] = archiveOutcomeCompleted
-	}
-	out.Success(fmt.Sprintf("Archived session: %s", inst.Title), result)
+	return nil
 }
 
 // conditionalArchiveRequested reports whether either guard flag was passed,

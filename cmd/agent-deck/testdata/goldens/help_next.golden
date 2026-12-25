@@ -1,0 +1,8 @@
+Usage: agentdocket next [--all] [--json]
+
+Show the session to look at now, on this computer or a remote: the most urgent
+first, then the one that waits longest.
+
+Options:
+  --all   List every session that waits for you, in that order
+  --json  Output as JSON

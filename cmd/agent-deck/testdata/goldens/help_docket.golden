@@ -1,0 +1,10 @@
+Usage: agentdocket docket [list] [--json]
+       agentdocket docket tick
+       agentdocket docket transfer <session> <session that replaces it>
+       agentdocket docket install|uninstall
+
+List priorities, postponed sessions and repeats. "tick" applies what is due, which
+the timer does every minute. "transfer" hands a session's entry to the session
+that replaces it. "install" and "uninstall" manage this computer's timer.
+
+See also: agentdocket next, priority, postpone and repeat, each with --help.

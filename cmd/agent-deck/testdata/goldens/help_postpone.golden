@@ -1,0 +1,10 @@
+Usage: agentdocket postpone <session> <when> [--note text]
+       agentdocket postpone <session> off
+
+Stop and hide a session until then. It returns with its conversation reopened.
+A session that is working is hidden when its work ends. "off" brings it back now.
+This works for Claude and Codex sessions.
+
+<session>  An ID, a title, or . for the session you are in.
+<when>     45m, 3h, 2d, 1w, 14:30, tomorrow, "fri 16:00" or "2027-01-05 08:30".
+           A day without a time means 09:00.

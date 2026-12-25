@@ -1,0 +1,7 @@
+Usage: agentdocket priority <session> [p0|p1|p2|p3|off]
+
+Show, set or clear a session's priority. P0 is the most urgent. A session in a
+group named p0 to p3 has that priority until you set another. Sessions without a
+priority rank with P2.
+
+<session>  An ID, a title, or . for the session you are in.

@@ -817,6 +817,9 @@ func main() {
 		case "orders":
 			handleOrders(profile, args[1:])
 			return
+		case "docket", "next", "priority", "postpone", "repeat":
+			handleDocket(profile, args[0], args[1:])
+			return
 		case "trace":
 			handleTrace(profile, args[1:])
 			return
@@ -2025,7 +2028,7 @@ var commandRegistry = map[string]bool{
 	"group": true, "try": true, "launch": true, "conductor": true,
 	"agents": true, "agent": true,
 	"telegram-doctor": true, "watcher": true, "openclaw": true, "oc": true,
-	"remote": true, "remote-agent": true, "provider": true, "system": true, "worktree": true, "wt": true, "costs": true, "stats": true, "discover": true, "open": true, "switch": true, "todo": true, "ask": true, "browser": true, "file": true, "events": true, "triggers": true, "orders": true, "trace": true, "daemon": true, "usage": true, "web": true, "config": true, "recall": true, "connect": true, "voice": true, "needs-me": true,
+	"remote": true, "remote-agent": true, "provider": true, "system": true, "worktree": true, "wt": true, "costs": true, "stats": true, "discover": true, "open": true, "switch": true, "todo": true, "ask": true, "browser": true, "file": true, "events": true, "triggers": true, "orders": true, "docket": true, "next": true, "priority": true, "postpone": true, "repeat": true, "trace": true, "daemon": true, "usage": true, "web": true, "config": true, "recall": true, "connect": true, "voice": true, "needs-me": true,
 	"uninstall": true, "migrate-paths": true, "hook-handler": true,
 	"codex-notify": true, "hooks": true, "codex-hooks": true, "gemini-hooks": true,
 	"hermes-hooks": true, "kimi-hooks": true, "cursor-hooks": true, "tmux-hooks": true, "pi-hooks": true, "deepseek": true, "notify-daemon": true,
@@ -5396,6 +5399,11 @@ func printHelp() {
 	fmt.Println("  conductor        Manage conductor meta-agent orchestration")
 	fmt.Println("  triggers         What wakes each session: jobs, heartbeats, channels (docs/triggers.md)")
 	fmt.Println("  orders           Standing orders: cheap checks that wake a conductor only on change (docs/orders.md)")
+	fmt.Println("  next             The session to look at now, by priority and wait (docs/docket.md)")
+	fmt.Println("  priority         Set a session to p0, p1, p2 or p3")
+	fmt.Println("  postpone         Hide a session until a time, then bring it back")
+	fmt.Println("  repeat           Send a prompt to a session on a schedule")
+	fmt.Println("  docket           Priorities, postponed sessions and repeats; install the timer")
 	fmt.Println("  agents           List adopted agents, grouped by machine")
 	fmt.Println("  agent            Adopt and inspect agent definitions")
 	fmt.Println("  telegram-doctor  Audit channel-owning sessions for telegram drops (#1138)")

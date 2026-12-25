@@ -44,6 +44,10 @@ func TestMigrateLegacyLayout_CopiesSplitCategories(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := os.WriteFile(filepath.Join(legacy, "docket.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	result, err := MigrateLegacyLayout(MigrationOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +58,7 @@ func TestMigrateLegacyLayout_CopiesSplitCategories(t *testing.T) {
 
 	assertMigrationFile(t, filepath.Join(home, ".config", "agent-deck", "config.toml"), "theme = \"dark\"\n")
 	assertMigrationFile(t, filepath.Join(home, ".local", "share", "agent-deck", "profiles", "default", "state.db"), "db")
+	assertMigrationFile(t, filepath.Join(home, ".local", "share", "agent-deck", "docket.json"), "{}")
 	assertMigrationFile(t, filepath.Join(home, ".cache", "agent-deck", "update-cache.json"), "{}")
 	assertMigrationFile(t, filepath.Join(legacy, "config.toml"), "theme = \"dark\"\n")
 }

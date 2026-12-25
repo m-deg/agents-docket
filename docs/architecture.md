@@ -126,6 +126,7 @@ packages. Packages marked *(test-only)* are not linked into the binary.
 | `ctxinspect` (+ `claude`, `codex`, `ctxtext`, `registry`, `sessionhost`, `verify`) | Context-window inspector: what fills a session's context before turn one |
 | `desknotify` | Desktop notification when a session needs you |
 | `docker` | Container lifecycle for sandboxed sessions |
+| `docket` | Priorities, postponed sessions and repeating prompts (docs/docket.md) |
 | `events` | The per-profile event bus (append log, cursors, subscribe) |
 | `experiments` | Experiment folders behind `agent-deck try` |
 | `feedback` | In-app feedback sender and its state |
@@ -215,6 +216,7 @@ and no marker legacy wins (WARN; run `migrate-paths`).
 | Comms ledger | `D/comms/<profile>/` | `internal/comms` |
 | Core daemon socket | `D/runtime/profiles/<profile>/daemon.sock`, `daemon.lock` | `internal/core/daemon` |
 | Recall index | `D/recall.db`, sidecars in `D/recall/` (machine-wide, not per profile) | `internal/recall/paths.go` |
+| Docket | `D/docket.json` (machine-wide, not per profile) | `internal/docket/store.go` |
 | Logs | `$XDG_CACHE_HOME/agent-deck/debug.log` (default `~/.cache/agent-deck/`); other logs in `D/logs/` | `cmd/agent-deck/main.go`, `internal/logging` |
 
 Agent transcripts belong to the harnesses. Agent Deck reads them (recall,

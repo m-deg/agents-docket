@@ -47,7 +47,7 @@ end
 complete -c agent-deck -f -n "test (count (commandline -opc)) -eq 2; and contains -- (commandline -opc)[2] -p --profile" -a "(agent-deck __complete profiles)"
 
 # Top-level commands.
-complete -c agent-deck -f -n "__agent_deck_at '' '' 1" -a "add list ls remove rm rename mv status update launch try accounts web connect debug-dump perf migrate-paths uninstall run-task feedback telegram-doctor version help completion profile inbox msg session fleet mcp plugin skill secret group conductor agents agent watcher voice needs-me openclaw oc remote worktree wt provider open switch todo file costs discover stats hooks codex-hooks gemini-hooks hermes-hooks cursor-hooks tmux-hooks pi-hooks deepseek kimi-hooks"
+complete -c agent-deck -f -n "__agent_deck_at '' '' 1" -a "add list ls remove rm rename mv status update launch try accounts web connect debug-dump perf migrate-paths uninstall run-task feedback telegram-doctor version help completion profile inbox msg session fleet mcp plugin skill secret group conductor agents agent watcher voice needs-me openclaw oc remote worktree wt provider open switch todo docket next priority postpone repeat file costs discover stats hooks codex-hooks gemini-hooks hermes-hooks cursor-hooks tmux-hooks pi-hooks deepseek kimi-hooks"
 
 # Subcommands.
 complete -c agent-deck -f -n "__agent_deck_at connect '' 2" -a "list revoke audit serve test any hermes openclaw grok claude chatgpt codex slack telegram mcp http"
@@ -75,6 +75,8 @@ complete -c agent-deck -f -n "__agent_deck_at worktree '' 2" -a "list info clean
 complete -c agent-deck -f -n "__agent_deck_at wt '' 2" -a "list info cleanup finish checkpoint trust-hooks"
 complete -c agent-deck -f -n "__agent_deck_at provider '' 2" -a "list test"
 complete -c agent-deck -f -n "__agent_deck_at todo '' 2" -a "add list done undo remove"
+complete -c agent-deck -f -n "__agent_deck_at docket '' 2" -a "list tick transfer install uninstall"
+complete -c agent-deck -f -n "__agent_deck_at repeat '' 2" -a "list pause resume skip run remove"
 complete -c agent-deck -f -n "__agent_deck_at file '' 2" -a "bundle read roots"
 complete -c agent-deck -f -n "__agent_deck_at costs '' 2" -a "sync summary recompute daily sessions models groups budgets"
 complete -c agent-deck -f -n "__agent_deck_at stats '' 2" -a "sessions costs status security harnesses errors collect"
@@ -107,6 +109,8 @@ complete -c agent-deck -f -n "__agent_deck_at mv '' 2" -a "(agent-deck (__agent_
 complete -c agent-deck -f -n "__agent_deck_at plugin attach 3" -a "(agent-deck (__agent_deck_profile_arg) __complete sessions)"
 complete -c agent-deck -f -n "__agent_deck_at plugin attached 3" -a "(agent-deck (__agent_deck_profile_arg) __complete sessions)"
 complete -c agent-deck -f -n "__agent_deck_at plugin detach 3" -a "(agent-deck (__agent_deck_profile_arg) __complete sessions)"
+complete -c agent-deck -f -n "__agent_deck_at postpone '' 2" -a "(agent-deck (__agent_deck_profile_arg) __complete sessions)"
+complete -c agent-deck -f -n "__agent_deck_at priority '' 2" -a "(agent-deck (__agent_deck_profile_arg) __complete sessions)"
 complete -c agent-deck -f -n "__agent_deck_at profile default 3" -a "(agent-deck (__agent_deck_profile_arg) __complete profiles)"
 complete -c agent-deck -f -n "__agent_deck_at profile delete 3" -a "(agent-deck (__agent_deck_profile_arg) __complete profiles)"
 complete -c agent-deck -f -n "__agent_deck_at remote attach 3" -a "(agent-deck (__agent_deck_profile_arg) __complete remotes)"

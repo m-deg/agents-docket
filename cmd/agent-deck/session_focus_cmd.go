@@ -28,6 +28,13 @@ import (
 // The caller takes visitedAt before it shows the session: a turn that ends
 // after it stays unseen.
 func acknowledgeAttachVisit(storage *session.Storage, inst *session.Instance, visitedAt time.Time) {
+	if db := storage.GetDB(); db != nil {
+		// Like the TUI, record the visit whatever the status, so the docket
+		// knows that someone opened a session that came back.
+		if err := db.WriteLastAccessed(inst.ID, visitedAt); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: could not record the visit to '%s': %v\n", inst.Title, err)
+		}
+	}
 	loaded := inst.GetStatusThreadSafe()
 	session.RefreshInstancesForCLIStatus([]*session.Instance{inst})
 	var pass session.StatusUpdatePass
