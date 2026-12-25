@@ -809,3 +809,31 @@ func TestNewDialogDefaultAccountOnlyForClaude(t *testing.T) {
 		t.Error("fork mode must not offer an account row")
 	}
 }
+
+// default_account = "auto" (#3792): the dialog opens on the picked account and
+// its pill says the pick was automatic.
+func TestNewDialogMarksAutomaticAccountPick(t *testing.T) {
+	withDefaultAccountConfig(t, session.AutoAccount, nil, "ai", "work")
+
+	d := NewNewDialog()
+	d.SetDefaultTool("claude")
+	d.SetSize(120, 50)
+	d.ShowInGroup("projects", "Projects", "/tmp", nil, "")
+
+	// Neither account has reported usage, so the pick is inherit.
+	if got := d.GetClaudeAccount(); got != "" {
+		t.Fatalf("GetClaudeAccount() = %q, want inherit", got)
+	}
+	if view := stripAnsi(d.claudeOptions.View()); !strings.Contains(view, "inherit (auto)") {
+		t.Fatalf("the automatic pick must be labelled:\n%s", view)
+	}
+	d.claudeOptions.PreselectAccount("work")
+	d.claudeOptions.cycleAccount(1)
+	if view := stripAnsi(d.claudeOptions.View()); !strings.Contains(view, "work (auto)") || strings.Contains(view, "inherit (auto)") {
+		t.Fatalf("the label must stay on the automatic pick:\n%s", view)
+	}
+	d.claudeOptions.SetAccounts([]string{"ai"})
+	if view := stripAnsi(d.claudeOptions.View()); !strings.Contains(view, "inherit (auto)") {
+		t.Fatalf("a removed pick must fall back to inherit:\n%s", view)
+	}
+}

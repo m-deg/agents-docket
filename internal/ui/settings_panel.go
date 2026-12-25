@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -327,6 +328,9 @@ func (s *SettingsPanel) LoadConfig(config *session.UserConfig) {
 	}
 	s.claudeDefaultAccount = config.Claude.DefaultAccount
 	s.claudeAccountSlots = session.ConfiguredAccountNames(config)
+	if len(s.claudeAccountSlots) > 0 && !slices.Contains(s.claudeAccountSlots, session.AutoAccount) {
+		s.claudeAccountSlots = append([]string{session.AutoAccount}, s.claudeAccountSlots...)
+	}
 
 	// Gemini settings
 	s.geminiYoloMode = config.Gemini.YoloMode

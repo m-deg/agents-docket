@@ -678,7 +678,7 @@ func (d *NewDialog) ShowInGroup(groupPath, groupName, defaultPath string, conduc
 		// opening recomputes it from config, so a one-off pick still never
 		// reaches the next opening; a group or suggested conductor parent
 		// with its own config_dir keeps the dialog on inherit.
-		d.claudeOptions.SetAccount(session.DefaultAccountForNewSession(userConfig, groupPath, d.selectedConductor()))
+		d.claudeOptions.PreselectAccount(session.DefaultAccountForNewSession(userConfig, groupPath, d.selectedConductor()))
 		d.sandboxEnabled = userConfig.Docker.DefaultEnabled
 		d.worktreeEnabled = userConfig.Worktree.DefaultEnabled
 		if d.worktreeEnabled {
@@ -4310,7 +4310,7 @@ func (d *NewDialog) reapplyDefaultAccount() {
 	if err != nil || userConfig == nil {
 		return
 	}
-	d.claudeOptions.SetAccount(session.DefaultAccountForNewSession(userConfig, d.parentGroupPath, d.selectedConductor()))
+	d.claudeOptions.PreselectAccount(session.DefaultAccountForNewSession(userConfig, d.parentGroupPath, d.selectedConductor()))
 }
 
 // selectedConductor returns the selected conductor parent, or nil.

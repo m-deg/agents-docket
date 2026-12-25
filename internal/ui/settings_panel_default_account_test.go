@@ -79,3 +79,20 @@ func TestSettingsPanel_DefaultAccountKeepsUnknownSlotUntilChanged(t *testing.T) 
 		t.Fatalf("unrelated save rewrote the default account to %q, want gone", got)
 	}
 }
+
+// #3792: "auto" is offered as soon as there are accounts to choose between.
+func TestSettingsPanel_DefaultAccountOffersAuto(t *testing.T) {
+	withDefaultAccountConfig(t, "", nil, "ai", "work")
+
+	panel := NewSettingsPanel()
+	panel.SetSize(120, 200)
+	panel.Show()
+	panel.cursor = int(SettingClaudeDefaultAccount)
+	panel.Update(tea.KeyMsg{Type: tea.KeyRight})
+	if got := panel.GetConfig().Claude.DefaultAccount; got != session.AutoAccount {
+		t.Fatalf("first choice after None = %q, want %q", got, session.AutoAccount)
+	}
+	if view := stripAnsi(panel.View()); strings.Contains(view, "not configured") {
+		t.Fatalf("auto must not read as a missing slot:\n%s", view)
+	}
+}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/asheshgoplani/agent-deck/internal/session"
@@ -42,6 +43,8 @@ type ClaudeOptionsPanel struct {
 	// defaultAccount is the [claude].default_account slot (#2895), labelled
 	// "(default)" in the row. Local only: a remote target clears it.
 	defaultAccount string
+	// autoPick is the account row index the "auto" default chose (#3792).
+	autoPick int
 	// accountTouched is set once the user moves the account row in this
 	// opening, so a parent change no longer re-applies the default (#2895).
 	accountTouched bool
@@ -129,6 +132,7 @@ func (p *ClaudeOptionsPanel) SetAccounts(accounts []string) {
 	if p.accountCursor > len(accounts) {
 		p.accountCursor = 0
 	}
+	p.autoPick = 0
 	p.focusCount = p.getFocusCount()
 }
 
@@ -143,6 +147,13 @@ func (p *ClaudeOptionsPanel) SetAccount(account string) {
 			return
 		}
 	}
+}
+
+// PreselectAccount selects the account the configured default resolved to.
+// With default_account = "auto" (#3792) it also moves the "(auto)" label there.
+func (p *ClaudeOptionsPanel) PreselectAccount(account string) {
+	p.SetAccount(account)
+	p.autoPick = p.accountCursor
 }
 
 // GetAccount returns the selected account slot, or "" for "inherit". The
@@ -674,7 +685,7 @@ func (p *ClaudeOptionsPanel) viewNewMode(labelStyle, activeStyle, dimStyle, head
 		if p.focusIndex == focusIdx {
 			label = activeStyle.Render("  ▶ Account:")
 		}
-		content += label + "\n    " + renderLabelPills(accountPillLabels(p.accounts, p.defaultAccount), p.accountCursor) + "\n"
+		content += label + "\n    " + renderLabelPills(p.accountPillLabels(), p.accountCursor) + "\n"
 	}
 
 	return content
@@ -682,15 +693,18 @@ func (p *ClaudeOptionsPanel) viewNewMode(labelStyle, activeStyle, dimStyle, head
 
 // accountPillLabels renders the account row's options: the inherit slot
 // first, then every configured account in config order, the configured
-// default (#2895) suffixed " (default)".
-func accountPillLabels(accounts []string, defaultAccount string) []string {
-	labels := make([]string, 0, len(accounts)+1)
+// default (#2895) suffixed " (default)", or the automatic pick " (auto)".
+func (p *ClaudeOptionsPanel) accountPillLabels() []string {
+	labels := make([]string, 0, len(p.accounts)+1)
 	labels = append(labels, "inherit")
-	for _, name := range accounts {
-		if defaultAccount != "" && name == defaultAccount {
+	for _, name := range p.accounts {
+		if p.defaultAccount != "" && name == p.defaultAccount {
 			name += " (default)"
 		}
 		labels = append(labels, name)
+	}
+	if p.defaultAccount == session.AutoAccount && !slices.Contains(p.accounts, session.AutoAccount) {
+		labels[p.autoPick] += " (auto)"
 	}
 	return labels
 }

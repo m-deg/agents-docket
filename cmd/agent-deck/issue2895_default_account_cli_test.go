@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // #2895: `add` and `launch` without --account start a Claude session on
@@ -117,4 +119,51 @@ config_dir = "~/.claude-pinned"
 			t.Fatalf("launched account = %q, want the default \"work\"", got)
 		}
 	})
+}
+
+// default_account = "auto" (#3792): `add` without --account starts on the
+// account with the most usage left, read from the usage each account last
+// reported.
+func TestAddPicksAccountWithMostUsageLeft(t *testing.T) {
+	home := t.TempDir()
+	writeTestConfig(t, home, `[claude]
+default_account = "auto"
+
+[profiles.ai.claude]
+config_dir = "~/.claude-ai"
+
+[profiles.work.claude]
+config_dir = "~/.claude-work"
+`)
+	project := filepath.Join(home, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reset := time.Now().Add(48 * time.Hour).Unix()
+	for name, used := range map[string]int{"ai": 70, "work": 20} {
+		dir := filepath.Join(home, ".claude-"+name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		payload := fmt.Sprintf(`{"rate_limits":{"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, used, reset)
+		if _, stderr, code := runAgentDeckEnv(t, home, payload, nil, "-p", name, "usage", "ingest", "claude"); code != 0 {
+			t.Fatalf("usage ingest exit %d: %s", code, stderr)
+		}
+	}
+	if stdout, stderr, code := runAgentDeck(t, home, "add", project, "--no-parent", "--json", "-t", "auto", "-c", "claude"); code != 0 {
+		t.Fatalf("add exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	stdout, stderr, code := runAgentDeck(t, home, "list", "--json")
+	if code != 0 {
+		t.Fatalf("list exit %d: %s", code, stderr)
+	}
+	var rows []struct {
+		Account string `json:"account"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &rows); err != nil || len(rows) != 1 || rows[0].Account != "work" {
+		t.Fatalf("want one session on work (%v):\n%s", err, stdout)
+	}
 }

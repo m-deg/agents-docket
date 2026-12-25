@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 )
 
 // accountTool follows the same explicit provenance gate as the shell command
@@ -126,6 +127,7 @@ func ValidateAccountSlot(account, tool string) error {
 // conductor's [conductors.<name>.claude] config_dir, which the user scoped
 // more narrowly than one machine-wide switch. A slot no longer configured
 // falls back to inherit with a log line instead of failing the create.
+// AutoAccount picks the account with the most usage left at that moment.
 func DefaultAccountForNewSession(cfg *UserConfig, groupPath string, parent *Instance) string {
 	if cfg == nil {
 		return ""
@@ -140,7 +142,11 @@ func DefaultAccountForNewSession(cfg *UserConfig, groupPath string, parent *Inst
 	if parent != nil && parent.IsConductor && cfg.GetConductorClaudeConfigDir(parent.ResolveConductorNameThreadSafe()) != "" {
 		return ""
 	}
-	if !slices.Contains(ConfiguredAccountNames(cfg), account) {
+	configured := slices.Contains(ConfiguredAccountNames(cfg), account)
+	if !configured && account == AutoAccount {
+		return pickAutoAccount(cfg, time.Now())
+	}
+	if !configured {
 		sessionLog.Warn("default_account_not_configured", slog.String("account", account))
 		return ""
 	}

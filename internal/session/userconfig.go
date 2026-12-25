@@ -2786,7 +2786,8 @@ type ClaudeSettings struct {
 	// --account use it (#2895). It is copied into Instance.Account at creation
 	// only, so changing it never moves an existing session. A group or
 	// conductor config_dir still wins, and a slot that is no longer configured
-	// falls back to inherit. Default: "" (inherit the conductor/group/env chain).
+	// falls back to inherit. "auto" picks the signed-in account with the most
+	// usage left for each new session (#3792). Default: "" (inherit the conductor/group/env chain).
 	DefaultAccount string `toml:"default_account,omitempty"`
 
 	// UseChrome enables --chrome by default for Claude sessions.
