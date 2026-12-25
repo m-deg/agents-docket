@@ -191,6 +191,12 @@ func TestAutoAccountPicksMostUsageLeft(t *testing.T) {
 			autoUsage(t, "work", week(53))
 			autoTranscript(t, filepath.Join(home, ".claude-work"), "a", autoOwner(autoUUIDDefault), autoRefusal(in(-time.Hour), autoWeekly), autoOwner(autoUUIDWork))
 		}, "work"},
+		{"one model's own cap does not clear a refusal", func(t *testing.T, home string) {
+			autoUsage(t, "default", week(43))
+			autoUsage(t, "work", week(53))
+			autoTranscript(t, filepath.Join(home, ".claude"), "a", autoOwner(autoUUIDDefault), autoRefusal(in(-3*time.Hour), autoWeekly),
+				autoRefusal(in(-time.Hour), "You've reached your Fable limit. Run /usage-credits to continue"))
+		}, "work"},
 		{"one model's own cap leaves the account usable", func(t *testing.T, home string) {
 			autoUsage(t, "default", week(43))
 			autoUsage(t, "work", week(53))

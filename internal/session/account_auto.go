@@ -123,7 +123,7 @@ func accountRefused(dir string, resets map[quota.WindowKind]time.Time, now time.
 	case SubstateAccountBlocked:
 		return now.Sub(at) <= accountBlockedMaxAge
 	case SubstateUsageLimit:
-	default: // answered, or only one model's own cap
+	default: // answered
 		return false
 	}
 	kind, length := quota.WindowFiveHour, usageLimitMaxAge
@@ -199,9 +199,11 @@ func lastTurnOfAccount(path, uuid string, now time.Time) (last transcriptRecord,
 		if !row.isAssistantTurn() || (owner != "" && uuid != "" && owner != uuid) {
 			continue
 		}
-		// Any other API error says nothing about usage.
-		if row.IsAPIErrorMessage && row.limitVerdict().Kind == SubstateNone {
-			continue
+		// Other API errors, and one model's own cap, say nothing about the account.
+		if row.IsAPIErrorMessage {
+			if kind := row.limitVerdict().Kind; kind != SubstateUsageLimit && kind != SubstateAccountBlocked {
+				continue
+			}
 		}
 		when, err := time.Parse(time.RFC3339, strings.TrimSpace(row.Timestamp))
 		if err != nil || when.After(now) {
