@@ -926,6 +926,11 @@ func CheckForUpdate(currentVersion string, forceCheck bool) (*UpdateInfo, error)
 	if isUpdateCheckSkipped() {
 		return info, nil
 	}
+	// An Agents Docket build is replaced only by its own installer. A release
+	// would remove the fork's features.
+	if strings.Contains(currentVersion, "+docket.") {
+		return info, nil
+	}
 
 	cache, cacheErr := loadCache()
 	haveCache := cacheErr == nil

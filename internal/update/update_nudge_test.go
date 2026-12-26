@@ -103,6 +103,27 @@ func TestCheckForUpdate_EnvSkipsCheckAndReturnsEmpty(t *testing.T) {
 	assert.Equal(t, 0, info.ReleasesBehind)
 }
 
+// An Agents Docket build is replaced only by its own installer. Without a config
+// (a test in a throwaway home) auto_install is on, and once put a release over
+// the owner's program.
+func TestCheckForUpdate_DocketBuildIsNeverOfferedARelease(t *testing.T) {
+	withUpdateChecksEnabled(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("network hit for a docket build: %s", r.URL.Path)
+	}))
+	defer srv.Close()
+	origURL := apiBaseURL
+	apiBaseURL = srv.URL
+	t.Cleanup(func() { apiBaseURL = origURL })
+
+	for _, force := range []bool{false, true} {
+		info, err := CheckForUpdate("1.16.47+docket.2d0661709387", force)
+		require.NoError(t, err)
+		assert.False(t, info.Available)
+		assert.Equal(t, "1.16.47+docket.2d0661709387", info.CurrentVersion)
+	}
+}
+
 func TestCheckForUpdate_PopulatesReleasesBehind(t *testing.T) {
 	withUpdateChecksEnabled(t)
 	// A fresh check (no cache hit path) must populate ReleasesBehind using
