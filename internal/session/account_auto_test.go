@@ -36,11 +36,11 @@ config_dir = "~/.claude-personal"
 config_dir = "~/.claude-work"
 `)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	autoWrite(t, filepath.Join(home, ".claude.json"), fmt.Sprintf(`{"oauthAccount":{"accountUuid":%q}}`, autoUUIDDefault))
+	autoSignIn(t, home, autoUUIDDefault)
 	for dir, uuid := range map[string]string{".claude": "", ".claude-personal": "uuid-personal", ".claude-work": autoUUIDWork} {
 		autoWrite(t, filepath.Join(home, dir, ".credentials.json"), `{"signed":"in"}`)
 		if uuid != "" {
-			autoWrite(t, filepath.Join(home, dir, ".claude.json"), fmt.Sprintf(`{"oauthAccount":{"accountUuid":%q}}`, uuid))
+			autoSignIn(t, filepath.Join(home, dir), uuid)
 		}
 	}
 	cfg, err := LoadUserConfig()
@@ -48,6 +48,12 @@ config_dir = "~/.claude-work"
 		t.Fatal(err)
 	}
 	return home, cfg
+}
+
+// autoSignIn records which account is signed in at dir.
+func autoSignIn(t *testing.T, dir, uuid string) {
+	t.Helper()
+	autoWrite(t, filepath.Join(dir, ".claude.json"), fmt.Sprintf(`{"oauthAccount":{"accountUuid":%q}}`, uuid))
 }
 
 func autoWrite(t *testing.T, path, content string) {
@@ -62,11 +68,16 @@ func autoWrite(t *testing.T, path, content string) {
 
 func autoUsage(t *testing.T, name string, windows ...autoWindow) {
 	t.Helper()
+	autoUsageAt(t, name, time.Now(), windows...)
+}
+
+func autoUsageAt(t *testing.T, name string, at time.Time, windows ...autoWindow) {
+	t.Helper()
 	store, err := quota.NewStore(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	snap := quota.Snapshot{ID: quota.ProviderClaude, Label: "Claude", UpdatedAt: time.Now().Unix()}
+	snap := quota.Snapshot{ID: quota.ProviderClaude, Label: "Claude", UpdatedAt: at.Unix()}
 	for _, w := range windows {
 		reset := w.resets.Unix()
 		snap.Windows = append(snap.Windows, quota.Window{Kind: w.kind, Label: string(w.kind), UsedPercentage: w.used, ResetsAt: &reset})
@@ -191,6 +202,18 @@ func TestAutoAccountPicksMostUsageLeft(t *testing.T) {
 			autoUsage(t, "work", week(53))
 			autoTranscript(t, filepath.Join(home, ".claude-work"), "a", autoOwner(autoUUIDDefault), autoRefusal(in(-time.Hour), autoWeekly), autoOwner(autoUUIDWork))
 		}, "work"},
+		{"folders of one account share its newest reading", func(t *testing.T, home string) {
+			autoSignIn(t, filepath.Join(home, ".claude-personal"), autoUUIDWork)
+			autoUsage(t, "default", week(30))
+			autoUsageAt(t, "work", in(-time.Hour), week(10))
+			autoUsage(t, "personal", week(60))
+		}, ""},
+		{"an account refused in one folder is skipped in its other folder", func(t *testing.T, home string) {
+			autoSignIn(t, filepath.Join(home, ".claude-personal"), autoUUIDWork)
+			autoUsage(t, "default", week(90))
+			autoUsage(t, "personal", week(43))
+			autoTranscript(t, filepath.Join(home, ".claude-work"), "a", autoOwner(autoUUIDWork), autoRefusal(in(-time.Hour), autoWeekly))
+		}, ""},
 		{"one model's own cap does not clear a refusal", func(t *testing.T, home string) {
 			autoUsage(t, "default", week(43))
 			autoUsage(t, "work", week(53))

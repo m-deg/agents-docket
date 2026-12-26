@@ -192,6 +192,7 @@ For task-oriented examples see the [CLI guide](../../skills/agent-deck/reference
   - [`session focus`](#agent-deck-session-focus)
   - [`session fork`](#agent-deck-session-fork)
   - [`session handoff`](#agent-deck-session-handoff)
+  - [`session idle-check`](#agent-deck-session-idle-check)
   - [`session image-upload`](#agent-deck-session-image-upload)
   - [`session metrics`](#agent-deck-session-metrics)
   - [`session move`](#agent-deck-session-move)
@@ -3998,6 +3999,7 @@ Commands:
   recent [--limit N]      List sessions most-recently-used first (same last_accessed the TUI's alternate/MRU keys use)
   show [id]               Show session details (auto-detect current if no id)
   viewers [id]            List the terminals attached to a session (who is viewing it)
+  idle-check [id]         List what stopping a session now would interrupt or lose
   current                 Show current session and profile (auto-detect)
   primer [id]             Show the resolved context-level and rendered primer/identity text (#2260; auto-detect current if no id)
   set <id> <field> <value>  Update session property
@@ -4505,6 +4507,21 @@ Options:
     	Maximum transcript characters to include (tail-truncated) (default 32000)
   -out string
     	Write the prompt to a file instead of stdout
+```
+
+## agent-deck session idle-check
+
+```text
+Usage: agent-deck session idle-check [id|title] [--json]
+
+Report whether a session is idle at an empty prompt. Otherwise list what stopping it
+now would interrupt or lose: an attached terminal, running or background work, an open
+dialog, queued or half-typed input, or a timer Claude has set. Changes nothing.
+If no ID is provided, auto-detects the current session.
+
+Options:
+  -json
+    	Output as JSON
 ```
 
 ## agent-deck session image-upload

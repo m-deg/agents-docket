@@ -73,6 +73,16 @@ config_dir = "~/.claude-spare"
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	require.Equal(t, "personal", stored[0].Account)
+
+	// Moving to spare again is a new move. Replaying the first one's completed
+	// journal would record spare while Claude keeps running on personal.
+	inst = stored[0]
+	again, err := SwitchAccount(cfg, inst, "spare", AccountSwitchOptions{Storage: storage})
+	require.NoError(t, err)
+	require.NoError(t, CommitAccountSwitch(storage, inst, again))
+	require.True(t, again.Restarted, again.Conversation)
+	require.Equal(t, 3, stops)
+	require.Equal(t, 3, starts)
 }
 
 // A completed journal can be retried after the native source artifact is no

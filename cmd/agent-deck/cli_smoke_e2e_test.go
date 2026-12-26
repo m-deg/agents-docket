@@ -41,6 +41,7 @@ var smokeNotFoundCommands = [][]string{
 	{"session", "remove"},
 	{"session", "output"},
 	{"session", "viewers"},
+	{"session", "idle-check"},
 	{"session", "children"},
 	{"session", "focus"},
 	{"session", "fork"},
@@ -182,6 +183,24 @@ func TestCLISmokeE2E_CommandsWithoutEndToEndTests(t *testing.T) {
 				e.jsonOK(t, &v, "session", "viewers", "--json", "smoke-a")
 				if v.ID == "" || v.Title != "smoke-a" || v.Viewers == nil || len(v.Viewers) != 0 {
 					t.Errorf("session viewers --json = %+v, want id, title smoke-a and an empty viewers list", v)
+				}
+			},
+		},
+		{
+			feature: "session idle-check",
+			area:    "cli-sessions",
+			check: func(t *testing.T) {
+				wantContains(t, "session idle-check --help", e.helpOK(t, "session", "idle-check"), "Usage: agent-deck session idle-check")
+				// A stored session has no pane to look at, so it never counts as idle.
+				wantContains(t, "session idle-check", e.ok(t, "session", "idle-check", "smoke-a"), "smoke-a: not idle: ", "no tmux session")
+				var v struct {
+					ID       string   `json:"id"`
+					Idle     bool     `json:"idle"`
+					Blockers []string `json:"blockers"`
+				}
+				e.jsonOK(t, &v, "session", "idle-check", "--json", "smoke-a")
+				if v.ID == "" || v.Idle || len(v.Blockers) == 0 {
+					t.Errorf("session idle-check --json = %+v, want an id and a reason it is not idle", v)
 				}
 			},
 		},

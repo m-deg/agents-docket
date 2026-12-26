@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -490,5 +491,30 @@ func TestSkipConductorRecoveryTurn(t *testing.T) {
 	inst.SkipConductorRecoveryTurn()
 	if err := inst.wakeConductorAfterSpawn(); err != nil {
 		t.Fatalf("skipped recovery turn still attempted: %v", err)
+	}
+}
+
+func TestIdleBlockers_ListsEverythingAStopWouldLose(t *testing.T) {
+	h := newIdleRefreshHarness(t, "")
+	h.timers["busy"] = "scheduled wake-up"
+	h.panes["busy"] = idleRefreshPaneView{
+		Substate: SubstateUsageLimit, Raw: draftClaudeComposer, Attached: true, BackgroundInFlight: true,
+	}
+	h.panes["idle"] = idlePane(idleClaudeComposer)
+	h.panes["codex"] = idleRefreshPaneView{Raw: draftCodexComposer}
+	for _, tc := range []struct {
+		id, tool string
+		status   Status
+		want     []string
+	}{
+		{"idle", "claude", StatusWaiting, nil},
+		{"idle", "claude", StatusRunning, []string{"status running"}},
+		{"busy", "claude", StatusWaiting, []string{"client attached", "background work", "substate usage-limit", "composer draft", "scheduled wake-up"}},
+		{"codex", "codex", StatusIdle, []string{"composer draft"}},
+	} {
+		inst := &Instance{ID: tc.id, Tool: tc.tool, Status: tc.status}
+		if got := inst.IdleBlockers(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s: blockers = %q, want %q", tc.status, tc.id, got, tc.want)
+		}
 	}
 }

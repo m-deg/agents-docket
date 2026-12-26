@@ -113,7 +113,11 @@ type switchIdentity struct {
 	Command       string    `json:"command"`
 	Status        Status    `json:"status"`
 	LastStartedAt time.Time `json:"last_started_at,omitempty"`
-	Generation    string    `json:"generation"`
+	// LastMovedAt is when the session last changed account. A switch leaves
+	// LastStartedAt alone, so without it A -> B -> A -> B would replay the
+	// first move's completed journal and never restart the session on B.
+	LastMovedAt time.Time `json:"last_moved_at,omitzero"`
+	Generation  string    `json:"generation"`
 }
 
 type switchJournal struct {
@@ -1440,7 +1444,7 @@ func identityForInstance(inst *Instance) switchIdentity {
 	if tool == "" {
 		tool = strings.ToLower(strings.TrimSpace(inst.Tool))
 	}
-	return switchIdentity{InstanceID: inst.ID, Tool: tool, StorageTool: inst.Tool, SessionID: resolveSourceSessionID(inst), ClaudeID: inst.ClaudeSessionID, CodexID: inst.CodexSessionID, Account: strings.TrimSpace(inst.Account), ProjectPath: canonicalSwitchPath(inst.ProjectPath), WorkingDir: canonicalSwitchPath(inst.EffectiveWorkingDir()), Title: inst.Title, GroupPath: inst.GroupPath, Command: inst.Command, Status: inst.Status, LastStartedAt: inst.LastStartedAt}
+	return switchIdentity{InstanceID: inst.ID, Tool: tool, StorageTool: inst.Tool, SessionID: resolveSourceSessionID(inst), ClaudeID: inst.ClaudeSessionID, CodexID: inst.CodexSessionID, Account: strings.TrimSpace(inst.Account), ProjectPath: canonicalSwitchPath(inst.ProjectPath), WorkingDir: canonicalSwitchPath(inst.EffectiveWorkingDir()), Title: inst.Title, GroupPath: inst.GroupPath, Command: inst.Command, Status: inst.Status, LastStartedAt: inst.LastStartedAt, LastMovedAt: captureLimitSwitchState(inst).resetAt}
 }
 
 func canonicalSwitchPath(path string) string {
@@ -1809,6 +1813,7 @@ func switchRequestGeneration(source switchIdentity, target SwitchPreviewTarget, 
 		GroupPath     string `json:"group_path"`
 		Command       string `json:"command"`
 		LaunchAtUTC   string `json:"launch_at_utc"`
+		MovedAtUTC    string `json:"moved_at_utc,omitempty"`
 		TargetHarness string `json:"target_harness"`
 		TargetAccount string `json:"target_account"`
 		NoStart       bool   `json:"no_start"`
@@ -1819,6 +1824,9 @@ func switchRequestGeneration(source switchIdentity, target SwitchPreviewTarget, 
 		Title: source.Title, GroupPath: source.GroupPath, Command: source.Command,
 		LaunchAtUTC: source.LastStartedAt.UTC().Format(time.RFC3339Nano), TargetHarness: harness,
 		TargetAccount: strings.TrimSpace(target.Account), NoStart: noStart,
+	}
+	if !source.LastMovedAt.IsZero() {
+		payload.MovedAtUTC = source.LastMovedAt.UTC().Format(time.RFC3339Nano)
 	}
 	if payload.Tool == "" {
 		payload.Tool = strings.ToLower(strings.TrimSpace(source.Tool))
@@ -1880,7 +1888,7 @@ func sourceRecoveryIdentityMatches(j switchIdentity, inst *Instance) bool {
 		j.ClaudeID == current.ClaudeID && j.CodexID == current.CodexID && j.Account == current.Account &&
 		j.ProjectPath == current.ProjectPath && (j.WorkingDir == "" || j.WorkingDir == current.WorkingDir) &&
 		j.Title == current.Title && j.GroupPath == current.GroupPath && j.Command == current.Command &&
-		j.LastStartedAt.Equal(current.LastStartedAt)
+		j.LastStartedAt.Equal(current.LastStartedAt) && j.LastMovedAt.Equal(current.LastMovedAt)
 }
 
 // SwitchModalIdentity is a UI-only stale-confirmation guard. Unlike durable

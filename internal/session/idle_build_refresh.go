@@ -139,51 +139,47 @@ type idleRefreshPaneView struct {
 // idleRefreshPaneBlocker returns why the pane is not idle at an empty
 // prompt, or "" when it is.
 func idleRefreshPaneBlocker(tool string, v idleRefreshPaneView) string {
-	if v.Attached {
-		return "client attached"
+	if blockers := idleRefreshPaneBlockers(tool, v); len(blockers) > 0 {
+		return blockers[0]
 	}
-	if v.BackgroundInFlight {
-		return "background work"
+	return ""
+}
+
+// idleRefreshPaneBlockers returns every reason the pane is not idle at an
+// empty prompt, most important first.
+func idleRefreshPaneBlockers(tool string, v idleRefreshPaneView) []string {
+	var blockers []string
+	block := func(when bool, reason string) {
+		if when {
+			blockers = append(blockers, reason)
+		}
 	}
-	if tool != "codex" && tmux.ParseClaudeBackgroundWork(tmux.StripANSI(v.Raw)).InFlight() {
-		// Includes the footer's shell counter, which the substate does not
-		// count as pane-proven work: a restart would kill those shells.
-		return "background work"
-	}
+	plain := tmux.StripANSI(v.Raw)
+	// The footer's shell counter is included: the substate does not count it as
+	// pane-proven work, but a restart would kill those shells.
+	background := v.BackgroundInFlight || tool != "codex" && tmux.ParseClaudeBackgroundWork(plain).InFlight()
+	block(v.Attached, "client attached")
+	block(background, "background work")
 	var draft string
 	var visible bool
 	if tool == "codex" {
 		// Codex reads idle-at-empty-prompt only from a finished turn in its
 		// rollout (#3483); any other refinement (menu, usage limit, auth
 		// banner) means it is not plainly idle.
-		if v.Substate != SubstateNone && v.Substate != SubstateIdleAtEmptyPrompt {
-			return "substate " + string(v.Substate)
-		}
-		if strings.Contains(strings.ToLower(tailOf(tmux.StripANSI(v.Raw), 15)), "background terminal") {
-			return "background work"
-		}
+		block(v.Substate != SubstateNone && v.Substate != SubstateIdleAtEmptyPrompt, "substate "+string(v.Substate))
+		block(!background && strings.Contains(strings.ToLower(tailOf(plain, 15)), "background terminal"), "background work")
 		draft, visible = send.CodexComposerDraft(v.Raw, tmux.StripANSI)
 	} else {
-		if v.Substate != SubstateIdleAtEmptyPrompt {
-			return "substate " + string(v.Substate)
-		}
-		if send.DialogOpen(tmux.StripANSI(v.Raw)) {
-			return "dialog open"
-		}
+		block(v.Substate != SubstateIdleAtEmptyPrompt, "substate "+string(v.Substate))
+		block(send.DialogOpen(plain), "dialog open")
 		// The queued hint is not a draft, but a restart would drop the
 		// input Claude holds behind it.
-		if send.ComposerShowsQueuedHint(v.Raw, tmux.StripANSI) {
-			return "queued input"
-		}
+		block(send.ComposerShowsQueuedHint(v.Raw, tmux.StripANSI), "queued input")
 		draft, visible = send.ComposerDraft(v.Raw, tmux.StripANSI)
 	}
-	if !visible {
-		return "no composer"
-	}
-	if draft != "" {
-		return "composer draft"
-	}
-	return ""
+	block(!visible, "no composer")
+	block(visible && draft != "", "composer draft")
+	return blockers
 }
 
 func idleRefreshDwellFor(isConductor bool) time.Duration {
@@ -702,4 +698,26 @@ func (i *Instance) IdleRefreshRecheck() string {
 		return err.Error()
 	}
 	return idleRefreshPaneBlocker(i.Tool, view)
+}
+
+// IdleBlockers returns everything stopping the session now would interrupt or
+// lose: an attached terminal, running or background work, an open dialog,
+// queued or half-typed input and Claude's own timers. It is empty when the
+// session is idle at an empty prompt.
+func (i *Instance) IdleBlockers() []string {
+	var blockers []string
+	if st := i.GetStatusThreadSafe(); st != StatusWaiting && st != StatusIdle {
+		blockers = append(blockers, "status "+string(st))
+	}
+	view, err := idleRefreshPane(i)
+	if err != nil {
+		return append(blockers, err.Error())
+	}
+	blockers = append(blockers, idleRefreshPaneBlockers(i.Tool, view)...)
+	if i.Tool == "claude" {
+		if timer := idleRefreshTimers(i, time.Now()); timer != "" {
+			blockers = append(blockers, timer)
+		}
+	}
+	return blockers
 }
