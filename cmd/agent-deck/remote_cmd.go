@@ -280,6 +280,7 @@ func printRemoteUsage() {
 	fmt.Println("  A forwarded follow runs until its stdin closes, then exits 0. Stdin from /dev/null (</dev/null,")
 	fmt.Println("  a background job of a non-interactive shell) ends it within seconds with no output: hold a pipe open.")
 	fmt.Println("  worktree list/info/cleanup, mcp list/attach, skill list/attached/attach/detach, group list/reorder,")
+	fmt.Println("  discover [--json] [--days N] [--limit N] (read-only: conversations its Agent Deck lacks),")
 	fmt.Println("  limits [--json] (read-only: the remote's own accounts and 5h/7d windows),")
 	fmt.Println("  voice state [--json] (read-only: the remote's voice state snapshot)")
 	fmt.Println()

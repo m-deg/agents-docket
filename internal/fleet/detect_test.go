@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -353,5 +354,35 @@ func TestTmuxNameFallsBackToTitle(t *testing.T) {
 	inst := testInstance("my-session", session.StatusError)
 	if got := TmuxName(inst); got != "my-session" {
 		t.Errorf("TmuxName = %q, want the title fallback", got)
+	}
+}
+
+// Two sessions on one conversation write to the same transcript, so recovery
+// must not start a second one.
+func TestAssessRecoversAConversationOnce(t *testing.T) {
+	const id, other = "0a1b2c3d-1111-4222-8333-444455556666", "0a1b2c3d-1111-4222-8333-444455557777"
+	holding := func(title, command string) *session.Instance {
+		inst := testInstance(title, session.StatusError)
+		inst.Tool, inst.Command = "shell", command
+		return inst
+	}
+	instances := []*session.Instance{
+		holding("first", "codex resume "+id),
+		holding("second", "bash -lc 'codex resume "+id+"'"),
+		holding("open-elsewhere", "codex resume "+other),
+		holding("open", "codex resume "+other),
+		holding("plain-1", "bash"), holding("plain-2", "bash"),
+	}
+
+	as := newTestDetector(aliveOnly("open")).Assess(instances)
+
+	if got, want := candidateTitles(as), []string{"first", "plain-1", "plain-2"}; !slices.Equal(got, want) {
+		t.Errorf("recovers %v, want %v", got, want)
+	}
+	if got, want := candidateTitles(Assessment{Candidates: as.Duplicates}), []string{"open-elsewhere", "second"}; !slices.Equal(got, want) {
+		t.Errorf("leaves %v, want %v", got, want)
+	}
+	if as.Alive != 1 || as.Down != 3 || as.Skipped != 2 {
+		t.Errorf("alive %d, down %d, skipped %d; want 1, 3, 2", as.Alive, as.Down, as.Skipped)
 	}
 }

@@ -386,6 +386,9 @@ func handleLaunchCommand(profile string, args []string, inspectFlags func(*flag.
 		out.Error(err.Error(), ErrCodeInvalidOperation)
 		exitCLI(1)
 	}
+	// Before a folder, a worktree or a trust entry is created.
+	refuseHeldConversation(out, profile, *resumeSession,
+		session.WithExtraArgs(sessionCommandResolved, extraArgFlags), sessionWrapperResolved)
 	// Verify path exists and is a directory
 	if *createDir {
 		if err := os.MkdirAll(path, 0o755); err != nil {
@@ -655,7 +658,7 @@ func handleLaunchCommand(profile string, args []string, inspectFlags func(*flag.
 	// #2895: no --account or AGENTDECK_ACCOUNT → [claude].default_account,
 	// applied once the tool is known (Claude sessions only).
 	if newInstance.Account == "" {
-		newInstance.Account = defaultCLIAccountSlot(newInstance, parentInstance)
+		newInstance.Account = defaultCLIAccountSlot(newInstance, parentInstance, *resumeSession)
 	}
 	if err := newInstance.ValidateAccount(); err != nil {
 		out.Error(err.Error(), ErrCodeInvalidOperation)

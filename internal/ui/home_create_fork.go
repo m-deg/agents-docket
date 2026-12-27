@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -62,6 +63,9 @@ func (h *Home) createSessionInGroupWithWorktreeAndOptions(
 	// Resolved here, on the UI goroutine, so the create path hands the account
 	// resolver the same parent conductor the dialog validated with.
 	accountParent := h.getInstanceByID(parentSessionID)
+	h.instancesMu.RLock()
+	existing := slices.Clone(h.instances)
+	h.instancesMu.RUnlock()
 	return func() tea.Msg {
 		var setupWarning string // non-fatal worktree setup-script failure, if any
 
@@ -74,6 +78,14 @@ func (h *Home) createSessionInGroupWithWorktreeAndOptions(
 		// Check tmux availability before creating session
 		if err := tmux.IsTmuxAvailable(); err != nil {
 			return sessionCreatedMsg{err: fmt.Errorf("cannot create session: %w", err), tempID: tempID}
+		}
+
+		resumeSessionID := ""
+		if opts, err := session.UnmarshalClaudeOptions(toolOptionsJSON); err == nil && opts != nil && opts.SessionMode == "resume" {
+			resumeSessionID = strings.TrimSpace(opts.ResumeSessionID)
+		}
+		if err := session.CheckConversationFree(existing, resumeSessionID, session.WithExtraArgs(command, claudeExtraArgs)); err != nil {
+			return sessionCreatedMsg{err: err, tempID: tempID}
 		}
 
 		// Resolve the account BEFORE anything is created: a refusal here must

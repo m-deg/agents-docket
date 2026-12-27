@@ -16,7 +16,7 @@ func TestIsVulnerableTmuxVersion(t *testing.T) {
 		{"3.5a", true},
 		{"3.4", true},
 		{"2.8", true},
-		{"3.6b", false},
+		{"3.6b", true},
 		{"3.7", false},
 		{"4.0", false},
 		{"master", false},
@@ -71,7 +71,7 @@ func TestDoCheckAndWarnTmuxVersion_WarnsOnVulnerableDarwin(t *testing.T) {
 
 func TestDoCheckAndWarnTmuxVersion_SilentOnPatched(t *testing.T) {
 	var buf bytes.Buffer
-	probe := func() (string, error) { return "tmux 3.6b", nil }
+	probe := func() (string, error) { return "tmux 3.7", nil }
 	doCheckAndWarnTmuxVersion(probe, &buf, "darwin", "")
 	if buf.Len() != 0 {
 		t.Errorf("expected no output on patched tmux, got: %q", buf.String())

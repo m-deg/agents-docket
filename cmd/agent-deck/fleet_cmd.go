@@ -270,6 +270,9 @@ func handleFleetRecover(profile string, args []string) {
 		fmt.Println("Sessions the operator stopped or queued, and archived sessions, are")
 		fmt.Println("never touched.")
 		fmt.Println()
+		fmt.Println("A conversation is recovered once: when another session already has it open,")
+		fmt.Println("or recovers it first, the session is listed and left alone.")
+		fmt.Println()
 		fmt.Println("Options:")
 		fs.PrintDefaults()
 	}
@@ -290,7 +293,8 @@ func handleFleetRecover(profile string, args []string) {
 		exitCLI(1)
 	}
 
-	as := det.detector().Assess(instances)
+	detector := det.detector()
+	as := detector.Assess(instances)
 
 	cfg := fleetRecoverConfig{
 		plan:              *dryRun || !*yes,
@@ -307,6 +311,14 @@ func handleFleetRecover(profile string, args []string) {
 	plan := cfg.plan
 	rec := cfg.recoverer()
 	rec.Persist = storage.PersistRecoveredInstances
+	rec.StillDown = func(inst *session.Instance) bool {
+		stored, err := storage.Load()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Left %q alone: cannot tell whether it is open: %v\n", inst.Title, err)
+			return false
+		}
+		return detector.StillDown(inst, stored)
+	}
 	// Kept so the credential grouping the gate collected during the sweep can be
 	// reported structurally, instead of leaving a machine caller to parse it out
 	// of halt_reason. nil when the operator disabled the breaker.
@@ -418,6 +430,7 @@ func formatFleetStatus(as fleet.Assessment) string {
 			as.Down, as.Down+as.Alive)
 	}
 	writeFleetCleanExits(&b, as)
+	writeFleetDuplicates(&b, as)
 	if as.Down == 0 {
 		fmt.Fprintln(&b, "Nothing to recover.")
 		return b.String()
@@ -445,6 +458,18 @@ func writeFleetCleanExits(b *strings.Builder, as fleet.Assessment) {
 	}
 }
 
+// writeFleetDuplicates lists the sessions left alone because another session has
+// their conversation. Nothing is printed when there are none.
+func writeFleetDuplicates(b *strings.Builder, as fleet.Assessment) {
+	if len(as.Duplicates) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "%d session(s) hold a conversation that another session has and will not be recovered:\n", len(as.Duplicates))
+	for _, c := range as.Duplicates {
+		fmt.Fprintf(b, "  %-40s status=%-8s group=%s\n", truncateFleetTitle(c.Title(), 40), c.Status, groupOrRoot(c.Instance))
+	}
+}
+
 // formatFleetRecover renders the human-readable sweep result.
 func formatFleetRecover(s fleet.Summary, plan bool) string {
 	var b strings.Builder
@@ -456,6 +481,7 @@ func formatFleetRecover(s fleet.Summary, plan bool) string {
 			as.Down, as.Down+as.Alive)
 	}
 	writeFleetCleanExits(&b, as)
+	writeFleetDuplicates(&b, as)
 	if as.Down == 0 {
 		fmt.Fprintln(&b, "Nothing to recover.")
 		return b.String()
@@ -508,6 +534,7 @@ func fleetStatusJSON(as fleet.Assessment) map[string]interface{} {
 		"mass_death": as.MassDeath,
 		"probes":     as.Probes,
 		"sessions":   fleetCandidatesJSON(as.Candidates),
+		"duplicates": fleetCandidatesJSON(as.Duplicates),
 	}
 }
 
@@ -565,6 +592,7 @@ func fleetRecoverJSON(s fleet.Summary, plan bool) map[string]interface{} {
 		"halt_reason": s.HaltReason,
 		"summary":     s.Format(),
 		"sessions":    results,
+		"duplicates":  fleetCandidatesJSON(s.Assessment.Duplicates),
 	}
 }
 

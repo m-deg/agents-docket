@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -41,7 +42,8 @@ Recent conversations come from the same transcript locations the recall
 index reads. Each transcript is read only up to 256 KiB (and 2 s), enough
 for its title and working directory; a Hermes message row is read whole.
 FIFOs and other non-regular files are never opened. Left out: conversations
-any profile already tracks (by harness session id), agent-deck's own pi
+any profile already tracks (by harness session id, or because a session's
+command opens them, as in "codex resume <id>"), agent-deck's own pi
 sessions, subagent and sidechain transcripts, and every file (transcript,
 database, index) that is, or resolves through a symlink to, a path outside
 $HOME. Sorted by last activity, newest first.
@@ -49,7 +51,7 @@ $HOME. Sorted by last activity, newest first.
 Flags:
   --json        machine-readable output (fields below)
   --days N      only conversations active in the last N days (1-90, default 14)
-  --limit N     at most N recent conversations (1-200, default 25)
+  --limit N     at most N recent conversations (1-2000, default 25)
 
 JSON fields (every string is display-safe: escape sequences, control, C1,
 bidi and invisible characters are removed):
@@ -65,12 +67,19 @@ bidi and invisible characters are removed):
     title         title (or first prompt), secrets redacted, at most 80 columns
     cwd           working directory the conversation ran in ("" if unknown)
     last_active   last write to the transcript (RFC3339)
+    archived      true for a conversation archived in Codex; its commands
+                  unarchive it first
     resume_hint   a shell command that resumes it, such as
                   "cd -- /path && claude --resume <id>"; "" when the harness
                   has no resume-by-id command (gemini, pi) or when the id or a
                   path in it is unsafe (option-shaped, relative, or holding a
                   control or invisible character)
+    add_hint      a shell command that adds it to Agent Deck without starting
+                  it (claude and codex); "" when there is none, such as for a
+                  config home that "add" does not use
     transcript    the transcript file (or database#id for Hermes)
+  more            how many older transcripts were not read, which is the most
+                  conversations that can be missing
 
 Examples:
   agent-deck discover
@@ -81,7 +90,8 @@ const (
 	discoverDefaultDays  = 14
 	discoverMaxDays      = 90
 	discoverDefaultLimit = 25
-	discoverMaxLimit     = 200
+	discoverMaxLimit     = 2000
+	discoverTimeout      = 3 * time.Minute
 	// discoverTitleMax is the title cap in terminal columns.
 	discoverTitleMax = 80
 	// discoverFileBytes caps what is read of one transcript.
@@ -102,6 +112,9 @@ type discoverOptions struct {
 type discoverReport struct {
 	Tmux   []discoverTmuxSession `json:"tmux"`
 	Recent []discoverRecent      `json:"recent"`
+	// More is how many older transcripts were not read, which is the most
+	// conversations that can be missing.
+	More int `json:"more"`
 }
 
 type discoverTmuxSession struct {
@@ -118,7 +131,9 @@ type discoverRecent struct {
 	Title      string `json:"title"`
 	CWD        string `json:"cwd"`
 	LastActive string `json:"last_active"`
+	Archived   bool   `json:"archived"`
 	ResumeHint string `json:"resume_hint"`
+	AddHint    string `json:"add_hint"`
 	Transcript string `json:"transcript"`
 }
 
@@ -154,7 +169,7 @@ func handleDiscover(profile string, args []string) {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		exitCLI(2)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), discoverTimeout)
 	defer cancel()
 	if err := runDiscover(ctx, os.Stdout, profile, opts, time.Now()); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -208,7 +223,7 @@ func runDiscover(ctx context.Context, w io.Writer, profile string, opts discover
 		}
 	}
 	sort.Slice(rep.Tmux, func(i, j int) bool { return rep.Tmux[i].Name < rep.Tmux[j].Name })
-	rep.Recent = discoverRecentConversations(ctx, ids, opts, now)
+	rep.Recent, rep.More = discoverRecentConversations(ctx, ids, opts, now)
 
 	if opts.JSON {
 		enc := json.NewEncoder(w)
@@ -279,14 +294,17 @@ func discoverTracked(profile string) (ids, names map[string]bool, err error) {
 		if d == nil {
 			continue
 		}
+		if d.TmuxSession != "" {
+			names[d.TmuxSession] = true
+		}
 		for _, id := range []string{d.ClaudeSessionID, d.CodexSessionID, d.GeminiSessionID, d.OpenCodeSessionID,
 			d.HermesSessionID, d.KimiSessionID, d.AntigravitySessionID, d.GenericSessionID} {
 			if id = strings.TrimSpace(id); id != "" {
 				ids[id] = true
 			}
 		}
-		if d.TmuxSession != "" {
-			names[d.TmuxSession] = true
+		for _, id := range session.CommandConversationIDs(session.WithExtraArgs(d.Command, d.ExtraArgs), d.Wrapper) {
+			ids[id] = true
 		}
 	}
 	return ids, names, nil
@@ -304,11 +322,11 @@ type discoverCandidate struct {
 // the same set the recall index reads) with the recall readers' own
 // discovery, keeps what is recent, untracked, not a subagent and inside
 // $HOME, and reads the newest of them partially for title and cwd.
-func discoverRecentConversations(ctx context.Context, tracked map[string]bool, opts discoverOptions, now time.Time) []discoverRecent {
-	out := []discoverRecent{}
+func discoverRecentConversations(ctx context.Context, tracked map[string]bool, opts discoverOptions, now time.Time) (out []discoverRecent, more int) {
+	out = []discoverRecent{}
 	home := discoverHomeDir()
 	if home == "" {
-		return out
+		return out, 0
 	}
 	cutoff := now.Add(-time.Duration(opts.Days) * 24 * time.Hour).UnixNano()
 	byHarness := map[string]reader.Reader{}
@@ -363,8 +381,9 @@ func discoverRecentConversations(ctx context.Context, tracked map[string]bool, o
 		return a.NativeID < b.NativeID
 	})
 	attempts := opts.Limit * discoverParseFactor
-	for _, c := range cands {
+	for n, c := range cands {
 		if len(out) >= opts.Limit || attempts <= 0 || ctx.Err() != nil {
+			more = len(cands) - n
 			break
 		}
 		if !discoverInside(discoverFilePath(c.ref), home) {
@@ -380,7 +399,7 @@ func discoverRecentConversations(ctx context.Context, tracked map[string]bool, o
 		}
 		out = append(out, r)
 	}
-	return out
+	return out, more
 }
 
 // discoverSink keeps what discover needs from a reader's stream: the
@@ -444,11 +463,13 @@ func discoverRead(ctx context.Context, c discoverCandidate) (discoverRecent, boo
 		Title:      discoverCleanTitle(title),
 		CWD:        sink.cwd,
 		LastActive: time.Unix(0, c.ref.MtimeNS).UTC().Format(time.RFC3339),
+		Archived:   c.ref.Harness == reader.HarnessCodex && reader.CodexArchived(c.ref.Path),
 		Transcript: c.ref.Path,
 	}
 	// The hint is built from the raw, validated fields; only then are the
 	// fields made display-safe (a cleaned path is no longer the real one).
 	r.ResumeHint = discoverResumeHint(c, r)
+	r.AddHint = discoverAddHint(c, r)
 	r.NativeID, r.CWD, r.Transcript = discoverCleanField(r.NativeID), discoverCleanField(r.CWD), discoverCleanField(r.Transcript)
 	return r, true
 }
@@ -500,7 +521,7 @@ func discoverResumeHint(c discoverCandidate, r discoverRecent) string {
 	if !discoverIDRE.MatchString(id) || (r.CWD != "" && !discoverSafePath(r.CWD)) {
 		return ""
 	}
-	var cmd, env string
+	var before, cmd, env string
 	switch r.Harness {
 	case reader.HarnessClaude:
 		cmd = "claude --resume " + q(id)
@@ -508,6 +529,13 @@ func discoverResumeHint(c discoverCandidate, r discoverRecent) string {
 	case reader.HarnessCodex:
 		cmd = "codex resume " + q(id)
 		env = discoverHomeEnv("CODEX_HOME", c.root.Dir, ".codex")
+		if r.Archived {
+			unarchive := "codex unarchive " + q(id)
+			if env != "" {
+				unarchive = env + " " + unarchive
+			}
+			before = unarchive + " && "
+		}
 	case reader.HarnessOpenCode:
 		cmd = "opencode --session " + q(id)
 	case reader.HarnessHermes:
@@ -523,10 +551,44 @@ func discoverResumeHint(c discoverCandidate, r discoverRecent) string {
 	if env != "" {
 		cmd = env + " " + cmd
 	}
+	cmd = before + cmd
 	if r.CWD != "" {
 		cmd = "cd -- " + q(r.CWD) + " && " + cmd
 	}
 	return cmd
+}
+
+// discoverAddHint is the command that adds the conversation to Agent Deck
+// without starting it, so no agent runs a turn. It is "" for a config home that
+// `add` would not use.
+func discoverAddHint(c discoverCandidate, r discoverRecent) string {
+	if r.CWD == "" || r.ResumeHint == "" {
+		return ""
+	}
+	q := shellescape.Quote
+	switch r.Harness {
+	case reader.HarnessClaude:
+		// `add` finds the account that has the conversation.
+		if discoverHomeEnv("CLAUDE_CONFIG_DIR", c.root.Dir, ".claude") == "" || discoverIsAccountDir(c.root.Dir) {
+			return "agent-deck add -c claude --resume-session " + q(r.NativeID) + " " + q(r.CWD)
+		}
+	case reader.HarnessCodex:
+		if discoverHomeEnv("CODEX_HOME", c.root.Dir, ".codex") == "" {
+			add := "agent-deck add -c " + q("codex resume "+r.NativeID) + " " + q(r.CWD)
+			if r.Archived {
+				add = "codex unarchive " + q(r.NativeID) + " && " + add
+			}
+			return add
+		}
+	}
+	return ""
+}
+
+func discoverIsAccountDir(dir string) bool {
+	cfg, err := session.LoadUserConfig()
+	return err == nil && slices.ContainsFunc(session.ConfiguredClaudeAccountSlots(cfg), func(slot session.ClaudeAccountSlot) bool {
+		return filepath.Clean(slot.ConfigDir) == filepath.Clean(dir)
+	})
 }
 
 // discoverHomeEnv returns NAME=dir when dir is not ~/<base>, the harness's
@@ -609,11 +671,18 @@ func renderDiscover(w io.Writer, rep discoverReport, opts discoverOptions) error
 			if t, err := time.Parse(time.RFC3339, r.LastActive); err == nil {
 				when = t.Local().Format("2006-01-02 15:04")
 			}
-			fmt.Fprintf(tw, "  %d\t%s\t%s\t%s\t%s\n", i+1, r.Harness, when, r.CWD, r.Title)
+			harness := r.Harness
+			if r.Archived {
+				harness += " (archived)"
+			}
+			fmt.Fprintf(tw, "  %d\t%s\t%s\t%s\t%s\n", i+1, harness, when, r.CWD, r.Title)
 		}
 	}
 	if err := tw.Flush(); err != nil {
 		return err
+	}
+	if rep.More > 0 {
+		fmt.Fprintf(w, "\nUp to %d older conversations are not shown (--limit %d).\n", rep.More, opts.Limit)
 	}
 	if len(rep.Recent) > 0 {
 		// Hints are printed verbatim: discoverResumeHint only builds one
@@ -626,6 +695,13 @@ func renderDiscover(w io.Writer, rep discoverReport, opts discoverOptions) error
 				hint = "(no safe resume command)"
 			}
 			fmt.Fprintf(w, "  %d  %s\n", i+1, hint)
+		}
+		heading := "\nAdd to Agent Deck without starting:\n"
+		for i, r := range rep.Recent {
+			if r.AddHint != "" {
+				fmt.Fprintf(w, "%s  %d  %s\n", heading, i+1, r.AddHint)
+				heading = ""
+			}
 		}
 	}
 	fmt.Fprintln(w, "\nNothing was imported. Use --json for machine-readable output.")

@@ -18,6 +18,34 @@
      "want": "error"},
     {"name": "started-before-start-stamp-shell-attached", "tool": "shell", "status": "idle", "last_accessed_ago_seconds": 600,
      "tool_data": {"subcommand_passthrough": false, "track_command_exit": false},
-     "want": "error"}
+     "want": "error"},
+    {
+      "name": "added-to-resume-a-conversation",
+      "tool": "claude",
+      "status": "idle",
+      "tool_data": {"claude_session_id": "0a1b2c3d-1111-4222-8333-444455556666", "claude_detected_at": 1700000000, "tool_options": {"tool": "claude", "options": {"session_mode": "resume", "resume_session_id": "0a1b2c3d-1111-4222-8333-444455556666"}}},
+      "want": "idle"
+    },
+    {
+      "name": "added-to-resume-then-started-tmux-gone",
+      "tool": "claude",
+      "status": "idle",
+      "tool_data": {"claude_session_id": "0a1b2c3d-1111-4222-8333-444455556666", "claude_detected_at": 1700000000, "tool_options": {"tool": "claude", "options": {"session_mode": "resume", "resume_session_id": "0a1b2c3d-1111-4222-8333-444455556666"}}, "last_started_at": 1700000100},
+      "want": "error"
+    },
+    {
+      "name": "added-to-resume-now-holds-another-conversation",
+      "tool": "claude",
+      "status": "idle",
+      "tool_data": {"claude_session_id": "0a1b2c3d-1111-4222-8333-444455557777", "claude_detected_at": 1700000000, "tool_options": {"tool": "claude", "options": {"session_mode": "resume", "resume_session_id": "0a1b2c3d-1111-4222-8333-444455556666"}}},
+      "want": "error"
+    },
+    {
+      "name": "added-to-resume-start-failed",
+      "tool": "claude",
+      "status": "error",
+      "tool_data": {"claude_session_id": "0a1b2c3d-1111-4222-8333-444455556666", "claude_detected_at": 1700000000, "tool_options": {"tool": "claude", "options": {"session_mode": "resume", "resume_session_id": "0a1b2c3d-1111-4222-8333-444455556666"}}},
+      "want": "error"
+    }
   ]
 }

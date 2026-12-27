@@ -24,6 +24,10 @@ func TestRestartHeadless_ControlClientsLeaveBeforeTheExec(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux not available")
 	}
+	// The host's tmux may be one that Agent Deck opens no control clients to.
+	crash := tmux.ControlClientsCrash
+	tmux.ControlClientsCrash = func(string) bool { return false }
+	t.Cleanup(func() { tmux.ControlClientsCrash = crash })
 	socket := fmt.Sprintf("rh%d", os.Getpid())
 	run := func(args ...string) string {
 		t.Helper()

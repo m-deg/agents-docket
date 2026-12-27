@@ -173,7 +173,7 @@ func newControlPipeOnce(sessionName, socketName string) (*ControlPipe, error) {
 		done:         make(chan struct{}),
 		closing:      make(chan struct{}),
 	}
-	if err := startControlClient(func() (controlClient, error) {
+	if err := startControlClient(socketName, func() (controlClient, error) {
 		if err := commandStart(cmd); err != nil {
 			return nil, err
 		}

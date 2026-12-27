@@ -7,6 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,6 +59,12 @@ var codexLayout = layout{
 		ref.Aux = home
 		return true
 	},
+}
+
+// CodexArchived reports whether the rollout at path belongs to a conversation
+// archived in Codex, which moves it to archived_sessions/.
+func CodexArchived(path string) bool {
+	return slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "archived_sessions")
 }
 
 // Discover walks sessions/ and archived_sessions/ under every Codex home.

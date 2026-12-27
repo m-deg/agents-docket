@@ -1413,7 +1413,8 @@ Recent conversations come from the same transcript locations the recall
 index reads. Each transcript is read only up to 256 KiB (and 2 s), enough
 for its title and working directory; a Hermes message row is read whole.
 FIFOs and other non-regular files are never opened. Left out: conversations
-any profile already tracks (by harness session id), agent-deck's own pi
+any profile already tracks (by harness session id, or because a session's
+command opens them, as in "codex resume <id>"), agent-deck's own pi
 sessions, subagent and sidechain transcripts, and every file (transcript,
 database, index) that is, or resolves through a symlink to, a path outside
 $HOME. Sorted by last activity, newest first.
@@ -1421,7 +1422,7 @@ $HOME. Sorted by last activity, newest first.
 Flags:
   --json        machine-readable output (fields below)
   --days N      only conversations active in the last N days (1-90, default 14)
-  --limit N     at most N recent conversations (1-200, default 25)
+  --limit N     at most N recent conversations (1-2000, default 25)
 
 JSON fields (every string is display-safe: escape sequences, control, C1,
 bidi and invisible characters are removed):
@@ -1437,12 +1438,19 @@ bidi and invisible characters are removed):
     title         title (or first prompt), secrets redacted, at most 80 columns
     cwd           working directory the conversation ran in ("" if unknown)
     last_active   last write to the transcript (RFC3339)
+    archived      true for a conversation archived in Codex; its commands
+                  unarchive it first
     resume_hint   a shell command that resumes it, such as
                   "cd -- /path && claude --resume <id>"; "" when the harness
                   has no resume-by-id command (gemini, pi) or when the id or a
                   path in it is unsafe (option-shaped, relative, or holding a
                   control or invisible character)
+    add_hint      a shell command that adds it to Agent Deck without starting
+                  it (claude and codex); "" when there is none, such as for a
+                  config home that "add" does not use
     transcript    the transcript file (or database#id for Hermes)
+  more            how many older transcripts were not read, which is the most
+                  conversations that can be missing
 
 Examples:
   agent-deck discover
@@ -1702,6 +1710,9 @@ sweep. Opt-in: without the flag the halt message is unchanged.
 
 Sessions the operator stopped or queued, and archived sessions, are
 never touched.
+
+A conversation is recovered once: when another session already has it open,
+or recovers it first, the session is listed and left alone.
 
 Options:
   -auth-halt-after int
@@ -3607,6 +3618,7 @@ Run commands: agent-deck remote <name> <command> [arguments]
   A forwarded follow runs until its stdin closes, then exits 0. Stdin from /dev/null (</dev/null,
   a background job of a non-interactive shell) ends it within seconds with no output: hold a pipe open.
   worktree list/info/cleanup, mcp list/attach, skill list/attached/attach/detach, group list/reorder,
+  discover [--json] [--days N] [--limit N] (read-only: conversations its Agent Deck lacks),
   limits [--json] (read-only: the remote's own accounts and 5h/7d windows),
   voice state [--json] (read-only: the remote's voice state snapshot)
 

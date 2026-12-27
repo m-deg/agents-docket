@@ -71,7 +71,7 @@ type Reviver struct {
 	TmuxExists func(name, socketName string) bool
 	PipeAlive  func(name string) bool
 	// A missing pipe the PipeManager never wanted is not a dead session; nil wants every pipe.
-	PipeWanted   func(name string) bool
+	PipeWanted   func(name, socketName string) bool
 	ReviveAction func(*Instance) error
 	Stagger      time.Duration
 	Log          *slog.Logger
@@ -160,7 +160,7 @@ func (r *Reviver) classify(inst *Instance) (class RevivalClass, pipeAlive bool) 
 	pipeWanted := true
 	if tmuxAlive && r.PipeAlive != nil {
 		pipeAlive = r.PipeAlive(name)
-		pipeWanted = r.wantsPipe(name)
+		pipeWanted = r.wantsPipe(name, inst.TmuxSocketName)
 	}
 
 	status := inst.GetStatusThreadSafe()
@@ -245,8 +245,8 @@ func (r *Reviver) ReviveAll(instances []*Instance) []ReviveOutcome {
 	return outcomes
 }
 
-func (r *Reviver) wantsPipe(name string) bool {
-	return r.PipeWanted == nil || r.PipeWanted(name)
+func (r *Reviver) wantsPipe(name, socketName string) bool {
+	return r.PipeWanted == nil || r.PipeWanted(name, socketName)
 }
 
 // pipeDeadOnly reports whether class rests on the pipe reading alone: the
@@ -392,6 +392,14 @@ func instanceTmuxName(inst *Instance) string {
 	return inst.Title
 }
 
+// TmuxTargetThreadSafe returns the name and socket of the session's terminal.
+// The name is the title for a record without one.
+func (i *Instance) TmuxTargetThreadSafe() (name, socketName string) {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return instanceTmuxName(i), i.TmuxSocketName
+}
+
 // defaultTmuxExists queries the tmux server for session presence. Returns
 // false for any failure (tmux not installed, server not running, session
 // doesn't exist).
@@ -437,12 +445,12 @@ func defaultPipeAlive(name string) bool {
 }
 
 // Without a manager (CLI one-shot) every pipe counts as wanted.
-func defaultPipeWanted(name string) bool {
+func defaultPipeWanted(name, socketName string) bool {
 	pm := tmux.GetPipeManager()
 	if pm == nil {
 		return true
 	}
-	return pm.Wants(name)
+	return pm.Wants(name, socketName)
 }
 
 // defaultReviveAction re-establishes the control pipe for an errored instance.

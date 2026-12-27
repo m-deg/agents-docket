@@ -90,7 +90,7 @@ func (pm *PipeManager) connect(sessionName, socketName string, tokenHeld bool) e
 	// Background sessions are not wanted — connecting them is what scaled pipe
 	// count to instances×sessions. Silent no-op so existing callers (startup
 	// loop, new-session hook, reviver, sweep) need no per-call gating.
-	if !pm.Wants(sessionName) {
+	if !pm.Wants(sessionName, socketName) {
 		return nil
 	}
 
@@ -584,8 +584,12 @@ func (pm *PipeManager) SetWantPipe(fn func(sessionName string) bool) {
 	pm.mu.Unlock()
 }
 
-// Wants reports whether sessionName is currently wanted. nil predicate => true.
-func (pm *PipeManager) Wants(sessionName string) bool {
+// Wants reports whether sessionName on socketName is currently wanted. nil
+// predicate => true. No pipe is wanted on a tmux that control clients crash.
+func (pm *PipeManager) Wants(sessionName, socketName string) bool {
+	if ControlClientsCrash(socketName) {
+		return false
+	}
 	pm.mu.RLock()
 	fn := pm.wantPipe
 	pm.mu.RUnlock()

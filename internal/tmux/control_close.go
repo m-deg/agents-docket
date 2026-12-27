@@ -21,6 +21,8 @@ const (
 // errControlClientsHeld refuses a new control client while the process leaves.
 var errControlClientsHeld = errors.New("control clients are closed: this process is exiting or restarting")
 
+var errControlClientsCrash = errors.New("control clients can crash this tmux: they need tmux 3.7 or newer")
+
 // controlClient is a `tmux -C` child of this process: a ControlPipe or a
 // localKeySender. Close is idempotent, and a second call waits for the first.
 type controlClient interface{ closeControl() }
@@ -35,8 +37,11 @@ var controlClients = struct {
 
 // startControlClient runs start and registers the client it returns. Both
 // happen under one lock, so CloseControlClients cannot miss a client that is
-// just being started.
-func startControlClient(start func() (controlClient, error)) error {
+// just being started. It refuses a tmux that such a client can crash.
+func startControlClient(socketName string, start func() (controlClient, error)) error {
+	if ControlClientsCrash(socketName) {
+		return errControlClientsCrash
+	}
 	controlClients.mu.Lock()
 	defer controlClients.mu.Unlock()
 	if controlClients.held > 0 {

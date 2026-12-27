@@ -67,6 +67,9 @@ func TestMain(m *testing.M) {
 		runSoftkillHelper(role)
 		return
 	}
+	// The host's tmux can be one that control clients crash. Pipe tests run on
+	// private servers.
+	ControlClientsCrash = func(string) bool { return false }
 
 	// Child-helper mode for the #927 regression tests. Spawns a tmux -C
 	// attach-session against the requested session, prints its pid, and

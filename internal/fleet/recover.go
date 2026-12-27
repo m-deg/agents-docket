@@ -156,7 +156,8 @@ func NewRecoverer() *Recoverer {
 	return &Recoverer{
 		Restart: func(inst *session.Instance) error { return inst.Restart() },
 		StillDown: func(inst *session.Instance) bool {
-			return !tmux.HasSessionOnSocket(inst.TmuxSocketName, TmuxName(inst))
+			name, socket := inst.TmuxTargetThreadSafe()
+			return !tmux.HasSessionOnSocket(socket, name)
 		},
 		CleanExit:    (*session.Instance).HookRecordsCleanExit,
 		ExitVerdict:  (*session.Instance).ExitVerdict,
@@ -172,6 +173,8 @@ func NewRecoverer() *Recoverer {
 		AuthGate:     &SubstateAuthGate{HaltAfter: DefaultAuthHaltAfter},
 	}
 }
+
+const reasonCameBack = "came back on its own, its conversation did in another session, or that could not be checked"
 
 // Recover runs the sweep over an assessment's candidates.
 //
@@ -271,7 +274,7 @@ func (r *Recoverer) Recover(as Assessment) Summary {
 		// and no boot happened here.
 		if r.StillDown != nil && !r.StillDown(c.Instance) {
 			res.Outcome = OutcomeSkipped
-			res.Reason = "came back on its own before the sweep reached it"
+			res.Reason = reasonCameBack
 			sum.Skipped++
 			sum.Results = append(sum.Results, res)
 			r.logf("fleet_recover_skipped_recovered_itself", c)
@@ -281,7 +284,7 @@ func (r *Recoverer) Recover(as Assessment) Summary {
 		if !quit && waited && r.StillDown != nil && !r.StillDown(c.Instance) {
 			// It came back while the sweep waited for its exit record.
 			res.Outcome = OutcomeSkipped
-			res.Reason = "came back on its own before the sweep reached it"
+			res.Reason = reasonCameBack
 			sum.Skipped++
 			sum.Results = append(sum.Results, res)
 			r.logf("fleet_recover_skipped_recovered_itself", c)

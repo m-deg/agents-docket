@@ -146,6 +146,35 @@ func TestFailedStartBeforeTmuxStaysError(t *testing.T) {
 		}
 		requireReloadedStatus(t, storage, StatusError)
 	})
+	// A session added to resume a conversation holds its id before it ever runs,
+	// so only the records of a start tell that it did.
+	resuming := func(t *testing.T) (*Storage, *Instance) {
+		t.Setenv("HOME", t.TempDir())
+		storage := newTestStorage(t)
+		inst := NewInstanceWithGroup("import", t.TempDir(), "workers")
+		inst.Tool, inst.ClaudeSessionID = "claude", "0a1b2c3d-1111-4222-8333-444455556666"
+		if err := inst.SetClaudeOptions(&ClaudeOptions{SessionMode: "resume", ResumeSessionID: inst.ClaudeSessionID}); err != nil {
+			t.Fatal(err)
+		}
+		inst.CreatedAt = time.Now().Add(-time.Hour)
+		if err := storage.SaveWithGroups([]*Instance{inst}, nil); err != nil {
+			t.Fatal(err)
+		}
+		requireReloadedStatus(t, storage, StatusIdle)
+		return storage, inst
+	}
+	t.Run("resume-start-failure-recorded", func(t *testing.T) {
+		storage, inst := resuming(t)
+		inst.recordTmuxStartFailure("claude --resume", errors.New("tmux could not create the terminal"))
+		requireReloadedStatus(t, storage, StatusError)
+	})
+	t.Run("resume-launch-recorded-without-a-start-stamp", func(t *testing.T) {
+		storage, inst := resuming(t)
+		if _, err := storage.GetDB().WriteLaunchDecision(inst.ID, inst.GetTmuxSession().Name, "claude", false); err != nil {
+			t.Fatal(err)
+		}
+		requireReloadedStatus(t, storage, StatusError)
+	})
 	t.Run("missing-project-dir", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		storage := newTestStorage(t)

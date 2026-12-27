@@ -104,6 +104,12 @@ func remoteCommandArgs(args []string) ([]string, error) {
 					return append([]string(nil), args...), nil
 				}
 			}
+		case "discover":
+			// Read-only: conversations on the remote that its Agent Deck lacks.
+			if _, err := parseDiscoverArgs(args[1:]); err != nil {
+				return nil, fmt.Errorf("unsupported remote command: %w", err)
+			}
+			return append([]string(nil), args...), nil
 		case "limits":
 			// Read-only: the remote's own accounts and quota cache.
 			if err := validateRemoteLimitsArgs(args[1:]); err != nil {

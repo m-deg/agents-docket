@@ -225,6 +225,7 @@ func TestMain(m *testing.M) {
 // TMUX_TMPDIR is removed. Skipping this leaked a tmux server (1 pty) on every
 // run — the 2026-06-07 pty-exhaustion incident.
 func runTestMain(m *testing.M) int {
+	tmux.ControlClientsCrash = func(string) bool { return false }
 	// Isolate HOME+XDG FIRST so every path this package resolves (config.json,
 	// profiles/<p>/state.db, worker-scratch, logs) lands in a temp dir, never
 	// the real ~/.agent-deck (2026-06-04 data-loss incident, S5).

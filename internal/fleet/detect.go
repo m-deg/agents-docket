@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -25,6 +26,10 @@ type Assessment struct {
 	// purpose (Claude /exit, issue #3603). They are counted in Skipped and
 	// never planned or restarted.
 	CleanExits []Candidate
+	// Duplicates are confirmed-down sessions whose conversation another session
+	// already has open, or recovers first. Two agents on one conversation write
+	// to the same transcript, so these are counted in Skipped and not restarted.
+	Duplicates []Candidate
 	// MassDeath is true when the down set is large enough, both absolutely and
 	// as a share of should-be-alive sessions, to read as a fleet-wide event
 	// rather than one crashed session.
@@ -116,7 +121,7 @@ func (d *Detector) Assess(instances []*session.Instance) Assessment {
 			continue
 		}
 		as.Total++
-		status := string(inst.Status)
+		status := string(inst.GetStatusThreadSafe())
 
 		switch health, _ := d.Classify(inst); health {
 		case HealthSkipped:
@@ -159,8 +164,6 @@ func (d *Detector) Assess(instances []*session.Instance) Assessment {
 		}
 		as.Candidates = append(as.Candidates, c)
 	}
-	as.Down = len(as.Candidates)
-
 	// Recover oldest-first (stable by created-at, then title) so a partial
 	// sweep is reproducible and the operator can predict what a --limit run
 	// will touch.
@@ -169,11 +172,44 @@ func (d *Detector) Assess(instances []*session.Instance) Assessment {
 		if !a.CreatedAt.Equal(b.CreatedAt) {
 			return a.CreatedAt.Before(b.CreatedAt)
 		}
-		return a.Title < b.Title
+		return a.DisplayFieldsThreadSafe().Title < b.DisplayFieldsThreadSafe().Title
 	})
 
+	d.setAsideDuplicates(&as, instances)
+	as.Down = len(as.Candidates)
 	as.MassDeath = d.isMassDeath(as)
 	return as
+}
+
+// setAsideDuplicates moves the candidates whose conversation another session
+// holds from as.Candidates to as.Duplicates.
+func (d *Detector) setAsideDuplicates(as *Assessment, instances []*session.Instance) {
+	holders := map[string][]*session.Instance{}
+	for _, inst := range instances {
+		if inst != nil && !inst.IsArchived() {
+			for _, id := range inst.ConversationIDs() {
+				holders[id] = append(holders[id], inst)
+			}
+		}
+	}
+	kept := map[*session.Instance]bool{}
+	candidates := as.Candidates
+	as.Candidates = nil
+	for _, c := range candidates {
+		duplicate := slices.ContainsFunc(c.Instance.ConversationIDs(), func(id string) bool {
+			return slices.ContainsFunc(holders[id], func(other *session.Instance) bool {
+				return other != c.Instance && (kept[other] || d.exists(other))
+			})
+		})
+		if duplicate {
+			c.Health = HealthSkipped
+			as.Duplicates = append(as.Duplicates, c)
+			as.Skipped++
+			continue
+		}
+		kept[c.Instance] = true
+		as.Candidates = append(as.Candidates, c)
+	}
 }
 
 // isMassDeath applies both thresholds: an absolute floor (a single crash is not
@@ -216,7 +252,19 @@ func (d *Detector) exists(inst *session.Instance) bool {
 	if d.TmuxExists == nil {
 		return true
 	}
-	return d.TmuxExists(TmuxName(inst), inst.TmuxSocketName)
+	return d.TmuxExists(inst.TmuxTargetThreadSafe())
+}
+
+// StillDown reports whether a down session is still down and no other session
+// has its conversation open, going by the sessions as stored now. A restart
+// gives a session a new terminal name, so inst alone does not tell that the
+// user reopened it elsewhere while a sweep was running.
+func (d *Detector) StillDown(inst *session.Instance, stored []*session.Instance) bool {
+	ids := inst.ConversationIDs()
+	return !d.exists(inst) && !slices.ContainsFunc(stored, func(other *session.Instance) bool {
+		same := other.ID == inst.ID || session.ConversationHolder([]*session.Instance{other}, ids) != nil
+		return same && d.exists(other)
+	})
 }
 
 // Classify reports one session's recovery-oriented health, plus a human-readable
@@ -230,16 +278,18 @@ func (d *Detector) Classify(inst *session.Instance) (Health, string) {
 	if inst == nil {
 		return HealthSkipped, "no instance"
 	}
-	if !inst.ArchivedAt.IsZero() {
+	if inst.IsArchived() {
 		return HealthSkipped, "archived"
 	}
 	if d.Group != "" && !inGroup(inst.GroupPath, d.Group) {
 		return HealthSkipped, "outside --group"
 	}
-	if !d.shouldBeAlive(inst.Status) {
-		return HealthSkipped, "status " + string(inst.Status)
+	// The dashboard assesses while its own workers update the sessions.
+	fields := inst.DisplayFieldsThreadSafe()
+	if !d.shouldBeAlive(fields.Status) {
+		return HealthSkipped, "status " + string(fields.Status)
 	}
-	if !inst.CanRestart() {
+	if !inst.CanRestartWith(fields) {
 		return HealthSkipped, "not restartable"
 	}
 	if d.exists(inst) {

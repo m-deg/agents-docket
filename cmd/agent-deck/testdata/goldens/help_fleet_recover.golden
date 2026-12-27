@@ -21,6 +21,9 @@ sweep. Opt-in: without the flag the halt message is unchanged.
 Sessions the operator stopped or queued, and archived sessions, are
 never touched.
 
+A conversation is recovered once: when another session already has it open,
+or recovers it first, the session is listed and left alone.
+
 Options:
   -auth-halt-after int
     	Halt after this many sessions boot into an auth failure (0 disables the auth breaker) (default 2)

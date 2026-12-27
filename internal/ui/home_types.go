@@ -199,8 +199,9 @@ type remoteGroupReorderResultMsg struct {
 	err        error
 }
 
-// clearMaintenanceMsg signals auto-clear of maintenance banner
-type clearMaintenanceMsg struct{}
+// clearMaintenanceMsg signals auto-clear of maintenance banner. A text clears
+// only that text, not a later one.
+type clearMaintenanceMsg struct{ text string }
 
 // copyResultMsg is sent when async clipboard copy completes
 type copyResultMsg struct {

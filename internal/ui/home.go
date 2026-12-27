@@ -866,6 +866,9 @@ type Home struct {
 	// Maintenance banner (shown after background maintenance completes)
 	maintenanceMsg     string
 	maintenanceMsgTime time.Time
+	// failedSessions is how many sessions showed an error at the last
+	// lostSessionsCmd, and lostSessions how many the last notice was about.
+	failedSessions, lostSessions int
 
 	// navHintActive: true while the v1.7.60 group-navigation discoverability
 	// hint is the current occupant of the maintenanceMsg slot. Dismissed on
@@ -4214,14 +4217,7 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 			parts = append(parts, fmt.Sprintf("%d orphan containers removed", r.OrphanContainers))
 		}
 		if len(parts) > 0 {
-			h.maintenanceMsg = "Maintenance: " + strings.Join(parts, ", ") + fmt.Sprintf(" (%s)", r.Duration.Round(time.Millisecond))
-			h.maintenanceMsgTime = time.Now()
-			// The banner takes a row from the embedded pane.
-			h.syncEmbeddedTerminalGeometry()
-			// Auto-clear after 30 seconds
-			return h, tea.Tick(30*time.Second, func(_ time.Time) tea.Msg {
-				return clearMaintenanceMsg{}
-			})
+			return h, h.showNotice("Maintenance: "+strings.Join(parts, ", ")+fmt.Sprintf(" (%s)", r.Duration.Round(time.Millisecond)), 30*time.Second)
 		}
 		return h, nil
 
@@ -4363,13 +4359,20 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Fire-and-forget reviver sweep for instances whose tmux server
 		// survived an SSH scope cleanup but whose pipe was reaped. Runs in
 		// a goroutine so it never blocks the Bubble Tea update loop.
-		go func(instances []*session.Instance) {
+		instances := h.ownedOnly(append([]*session.Instance(nil), h.instances...))
+		go func() {
 			rev := session.NewReviver()
 			_ = rev.ReviveAll(instances)
-		}(h.ownedOnly(append([]*session.Instance(nil), h.instances...)))
-		return h, h.reviverTick()
+		}()
+		return h, tea.Batch(h.reviverTick(), h.lostSessionsCmd(instances))
+
+	case lostSessionsMsg:
+		return h, h.showLostSessions(msg)
 
 	case clearMaintenanceMsg:
+		if msg.text != "" && msg.text != h.maintenanceMsg {
+			return h, nil
+		}
 		h.maintenanceMsg = ""
 		h.syncEmbeddedTerminalGeometry()
 		return h, nil

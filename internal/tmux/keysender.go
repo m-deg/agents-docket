@@ -66,6 +66,25 @@ type localKeySender struct {
 	gone      chan struct{} // closed once the client has exited and been reaped
 }
 
+// execKeySender sends every key with its own tmux command, for a server that
+// control clients can crash.
+type execKeySender struct{ socket, target string }
+
+func (k execKeySender) SendKeys(text string) error {
+	if text == "" {
+		return nil
+	}
+	return k.send("-l", "--", escapeTrailingSemicolon(text))
+}
+
+func (k execKeySender) SendNamedKey(key string) error { return k.send("--", key) }
+func (k execKeySender) SendEnter() error              { return k.send("Enter") }
+func (k execKeySender) Close() error                  { return nil }
+
+func (k execKeySender) send(args ...string) error {
+	return runSendKeysBounded(keySenderExec(k.socket, append([]string{"send-keys", "-t", k.target}, args...)...))
+}
+
 // OpenKeySender starts a persistent tmux control-mode client on `socket`
 // (empty = the user's default tmux server) and returns a KeySender bound to
 // `target` (the tmux session insert mode is typing into).
@@ -96,6 +115,8 @@ type localKeySender struct {
 // It does take the window's latest slot, which is handed back to a person
 // once the attach settles (HandLatestToViewer).
 //
+// A server that control clients can crash gets an execKeySender instead.
+//
 // Returns a started KeySender on success. On any setup failure — including a
 // target that no longer exists — the subprocess is cleaned up and an error is
 // returned, so callers fall back to per-call fork+exec (the legacy path via
@@ -103,6 +124,9 @@ type localKeySender struct {
 func OpenKeySender(socket, target string) (KeySender, error) {
 	if strings.TrimSpace(target) == "" {
 		return nil, fmt.Errorf("keysender: target required")
+	}
+	if ControlClientsCrash(socket) {
+		return execKeySender{socket: socket, target: target}, nil
 	}
 	// Go through the sanctioned tmuxExec factory — it's the one place in
 	// the codebase that knows how to assemble a tmux argv with the `-L
@@ -123,7 +147,7 @@ func OpenKeySender(socket, target string) (KeySender, error) {
 		return nil, fmt.Errorf("keysender: stdout pipe: %w", err)
 	}
 	k := &localKeySender{target: target, cmd: cmd, stdin: stdin, gone: make(chan struct{})}
-	if err := startControlClient(func() (controlClient, error) {
+	if err := startControlClient(socket, func() (controlClient, error) {
 		if err := commandStart(cmd); err != nil {
 			return nil, err
 		}

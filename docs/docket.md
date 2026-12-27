@@ -91,3 +91,34 @@ computer: postpone and repeat sessions on the computer they run on. When Agent
 Deck continues a session in another tool, its docket entry follows. A program
 that replaces a session itself runs
 `agentdocket docket transfer <old session> <new session>`.
+
+## After a tmux crash
+
+All local sessions run in one tmux server, so its end closes every terminal at
+once. The conversations are kept. The dashboard then says how many sessions lost
+their terminals.
+
+```bash
+agentdocket fleet recover          # lists what it would reopen
+agentdocket fleet recover --yes    # reopens the sessions one at a time
+```
+
+Nothing is reopened without `--yes`, because every reopened session starts an
+agent. A conversation that two sessions hold is reopened once.
+
+A tmux server older than 3.7 can crash when a program connects to it in control
+mode ([tmux #4980](https://github.com/tmux/tmux/issues/4980)). Agent Deck does not
+connect that way to such a server. It reads the terminals at intervals and sends
+each key separately instead.
+
+## Add earlier conversations
+
+```bash
+agentdocket discover --days 30              # conversations no session holds
+agentdocket remote <name> discover          # the same on another computer
+```
+
+Each result comes with a command that adds the conversation without starting it.
+Conversations archived in Codex are marked, and their commands unarchive them
+first. Adding or launching a conversation that a session already holds is refused, and the message
+names that session. `agentdocket session fork <session>` continues a copy instead.

@@ -39,10 +39,16 @@ func resolveCLIAccountSlot(explicitAccount, resolvedTool, resolvedCommand string
 // parent conductor config_dir, or a slot no longer configured, leaves the
 // session on inherit (session.DefaultAccountForNewSession). So does an
 // ambient CLAUDE_CONFIG_DIR: a Claude session exports its account's dir, and
-// a child it creates keeps that account, as before the default existed.
-func defaultCLIAccountSlot(inst *session.Instance, parent *session.Instance) string {
+// a child it creates keeps that account, as before the default existed. A
+// resumed conversation starts on the account that has it.
+func defaultCLIAccountSlot(inst *session.Instance, parent *session.Instance, resumeSession string) string {
 	if inst == nil || !session.IsClaudeCompatible(inst.Tool) {
 		return ""
+	}
+	if resumeSession != "" && inst.SSHHost == "" {
+		if account, found := session.ClaudeAccountWithConversation(inst, resumeSession); found {
+			return account
+		}
 	}
 	if session.AmbientClaudeConfigDir() != "" {
 		return ""

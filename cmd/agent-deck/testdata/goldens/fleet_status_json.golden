@@ -1,6 +1,7 @@
 {
   "alive": 0,
   "down": 3,
+  "duplicates": [],
   "mass_death": true,
   "probes": 2,
   "sessions": [

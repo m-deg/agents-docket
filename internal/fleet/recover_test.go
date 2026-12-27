@@ -3,6 +3,7 @@ package fleet
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -647,5 +648,39 @@ func TestHealthString(t *testing.T) {
 		if got := h.String(); got != want {
 			t.Errorf("Health(%d).String() = %q, want %q", h, got, want)
 		}
+	}
+}
+
+// A sweep takes minutes. When the user meanwhile reopens a session, which gives
+// it a new terminal name, or opens its conversation in another one, the sweep
+// must not open it a second time.
+func TestRecoverLeavesWhatWasOpenedMeanwhile(t *testing.T) {
+	const command = "codex resume 0a1b2c3d-1111-4222-8333-444455556666"
+	names := []string{"first", "last", "reopened", "shared"}
+	var instances, stored []*session.Instance
+	for _, name := range names {
+		instances = append(instances, testInstance(name, session.StatusError))
+		stored = append(stored, testInstance(name, session.StatusRunning))
+	}
+	twin := testInstance("twin", session.StatusRunning)
+	instances[3].Command, twin.Command = command, command
+	stored[2].Title = "reopened-with-a-new-name"
+	stored = append(stored, twin)
+	open := []string{} // by the user, once the first session is back
+	d := newTestDetector(func(name, _ string) bool { return slices.Contains(open, name) })
+	as := d.Assess(instances)
+	if got := candidateTitles(as); !slices.Equal(got, names) {
+		t.Fatalf("recovers %v, want %v", got, names)
+	}
+
+	r := &recorder{}
+	rec := newTestRecoverer(r, func(*session.Instance) VerifyReport {
+		open = []string{"twin", "reopened-with-a-new-name"}
+		return bootedReport()
+	})
+	rec.StillDown = func(inst *session.Instance) bool { return d.StillDown(inst, stored) }
+	sum := rec.Recover(as)
+	if !slices.Equal(r.restarts, []string{"first", "last"}) || sum.Skipped != 2 {
+		t.Errorf("restarted %v and skipped %d, want first and last, and 2", r.restarts, sum.Skipped)
 	}
 }

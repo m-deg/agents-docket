@@ -505,7 +505,7 @@ func TestRemoteVerbReadOnly(t *testing.T) {
 		{"list", "--json"}, {"ls"}, {"accounts", "--json"}, {"group", "list", "--json"},
 		{"costs", "summary", "--json"}, {"mcp", "list", "--quiet"}, {"skill", "list"},
 		{"session", "output", "s1", "--json"}, {"session", "pane", "s1"}, {"session", "show", "s1"}, {"version"},
-		{"inbox", "export", "--json"}, {"inbox", "writer-status", "--json"},
+		{"inbox", "export", "--json"}, {"inbox", "writer-status", "--json"}, {"discover", "--json"},
 	}
 	for _, args := range readOnly {
 		if !remoteVerbReadOnly(args) {

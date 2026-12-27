@@ -115,6 +115,29 @@ func ValidateAccountSlot(account, tool string) error {
 	return nil
 }
 
+// ClaudeAccountWithConversation returns the account slot whose folder has the
+// newest transcript of the conversation, or "" for the login that inst uses
+// without an account. found is false when no folder has it.
+func ClaudeAccountWithConversation(inst *Instance, sessionID string) (account string, found bool) {
+	cfg, err := LoadUserConfig()
+	if err != nil {
+		return "", false
+	}
+	inherited, _ := GetClaudeConfigDirSourceForInstance(inst)
+	accounts := map[string]string{}
+	var transcripts []string
+	for _, slot := range append(ConfiguredClaudeAccountSlots(cfg), ClaudeAccountSlot{ConfigDir: inherited}) {
+		if path := exactClaudeTranscriptPath(slot.ConfigDir, inst.ProjectPath, sessionID); path != "" {
+			transcripts = append(transcripts, path)
+			if _, known := accounts[path]; !known {
+				accounts[path] = slot.Name
+			}
+		}
+	}
+	newest := newestTranscriptCopy(transcripts)
+	return accounts[newest], newest != ""
+}
+
 // DefaultAccountForNewSession returns the [claude].default_account slot a new
 // Claude session starts on when nobody picked one (#2895), or "" to inherit
 // the conductor/group/env chain. Callers apply it to Claude sessions only.

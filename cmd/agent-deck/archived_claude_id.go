@@ -1,10 +1,32 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/asheshgoplani/agent-deck/internal/session"
 )
+
+// refuseHeldConversation exits when a session of the profile already holds a
+// conversation that a new session would open.
+func refuseHeldConversation(out *CLIOutput, profile, resumeSessionID string, commands ...string) {
+	if resumeSessionID == "" && len(session.CommandConversationIDs(commands...)) == 0 {
+		return
+	}
+	// Asked first, because opening a missing profile here would exit, and the
+	// caller creates it.
+	if errors.Is(session.CheckProfileExists(profile), session.ErrUnknownProfile) {
+		return
+	}
+	_, instances, _, err := loadSessionData(profile)
+	if err != nil {
+		return // the caller loads the sessions too, and reports this
+	}
+	if err := session.CheckConversationFree(instances, resumeSessionID, commands...); err != nil {
+		out.Error(err.Error(), ErrCodeAlreadyExists)
+		exitCLI(1)
+	}
+}
 
 // checkArchivedClaudeIDConflict returns the (message, code) pair to report
 // when an ARCHIVED record already holds the Claude conversation id about to be

@@ -1,6 +1,7 @@
 package tmux
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // VersionProbe returns the raw output of `tmux -V`, e.g. "tmux 3.6a".
@@ -48,7 +50,7 @@ func doCheckAndWarnTmuxVersion(probe VersionProbe, w io.Writer, goos, suppress s
 	}
 	fmt.Fprintf(w,
 		"agent-deck: heads-up — your tmux (%s) has an unfixed control-mode NULL deref (tmux #4980) that can crash the server. "+
-			"We apply a SIGTERM+grace mitigation in v1.7.68+, but a patched tmux from Homebrew will close the window entirely. "+
+			"Agent Deck does not open such connections to it and checks sessions at intervals instead. tmux 3.7 has the fix. "+
 			"Set AGENTDECK_SUPPRESS_TMUX_WARNING=1 to silence.\n",
 		ver)
 }
@@ -69,32 +71,58 @@ func parseTmuxVersion(raw string) string {
 	return m[1]
 }
 
-// isVulnerableTmuxVersion reports whether the given tmux version is <= 3.6a.
-// Upstream fix commits (881bec95, e5a2a25f, 31c93c48) landed on master after
-// the 3.6a release and have not been tagged yet. Returns false for master/next
-// (assumed patched) and for anything unparseable (don't warn on the unknown).
+// ControlClientsCrash reports whether connecting a control client can crash the
+// tmux that serves socketName. The server takes every session with it: on
+// 2026-12-25 a 3.3a server ended 67 sessions this way. A variable so that tests
+// can use control clients on the host's tmux.
+var ControlClientsCrash = controlClientsCrashServer
+
+const (
+	serverVersionTimeout = 2 * time.Second
+	serverVersionMaxAge  = time.Minute
+)
+
+var serverVersions = struct {
+	mu   sync.Mutex
+	read map[string]serverVersion
+}{read: map[string]serverVersion{}}
+
+type serverVersion struct {
+	version string
+	at      time.Time
+}
+
+// controlClientsCrashServer asks the running server, because the tmux program
+// may have been replaced since it started. A server that does not say which
+// version it is counts as one that crashes.
+func controlClientsCrashServer(socketName string) bool {
+	serverVersions.mu.Lock()
+	defer serverVersions.mu.Unlock()
+	known, ok := serverVersions.read[socketName]
+	if !ok || time.Since(known.at) > serverVersionMaxAge {
+		ctx, cancel := context.WithTimeout(context.Background(), serverVersionTimeout)
+		defer cancel()
+		out, err := tmuxExecContext(ctx, socketName, "display-message", "-p", "#{version}").Output()
+		if err != nil && ctx.Err() == nil {
+			return true // no server yet; a hung one is remembered, so it delays only one caller
+		}
+		known = serverVersion{version: strings.TrimSpace(string(out)), at: time.Now()}
+		serverVersions.read[socketName] = known
+	}
+	_, _, _, isRelease := splitTmuxVersion(known.version)
+	return known.version != "master" && (!isRelease || isVulnerableTmuxVersion(known.version))
+}
+
+// isVulnerableTmuxVersion reports whether the given tmux version is before 3.7,
+// the first release with the fixes (881bec95, e5a2a25f, 31c93c48). 3.6b does not
+// have them. Returns false for master/next (assumed patched) and for anything
+// unparseable (don't warn on the unknown).
 func isVulnerableTmuxVersion(ver string) bool {
 	if ver == "" || ver == "master" || ver == "next" {
 		return false
 	}
-	major, minor, letter, ok := splitTmuxVersion(ver)
-	if !ok {
-		return false
-	}
-	if major < 3 {
-		return true
-	}
-	if major > 3 {
-		return false
-	}
-	if minor < 6 {
-		return true
-	}
-	if minor > 6 {
-		return false
-	}
-	// major.minor == 3.6: bare "3.6" and "3.6a" are vulnerable; "3.6b"+ assumed patched.
-	return letter <= "a"
+	major, minor, _, ok := splitTmuxVersion(ver)
+	return ok && (major < 3 || major == 3 && minor < 7)
 }
 
 func splitTmuxVersion(ver string) (major, minor int, letter string, ok bool) {
