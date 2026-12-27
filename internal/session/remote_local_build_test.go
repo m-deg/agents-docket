@@ -174,6 +174,22 @@ func TestLocalBuildReleaseSweepAndProvenance(t *testing.T) {
 	}
 }
 
+// Upstream has no release of an Agents Docket build. Its latest one would
+// replace the fork on the worker.
+func TestUpdateRemotes_AgentsDocketNeverSendsARelease(t *testing.T) {
+	setupSessionXDGPathEnv(t)
+	runner := &localBuildRunner{version: "1.16.46+docket.0123456789ab", arch: "amd64"}
+	results := UpdateRemotes(context.Background(), map[string]RemoteConfig{"box": {Host: "fake"}}, "1.16.47+docket.ba9876543210", RemoteUpdateOptions{
+		NewRunner: func(string, RemoteConfig) RemoteBinaryInstaller { return runner },
+	})
+	if len(results) != 1 || results[0].Outcome != RemoteUpdateOutcomeFailed || runner.installs != 0 {
+		t.Fatalf("results=%+v runner=%+v", results, runner)
+	}
+	if results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "--from-build") {
+		t.Fatalf("error %v", results[0].Err)
+	}
+}
+
 func TestLoadLocalBuildRejectsAmbiguousManifest(t *testing.T) {
 	for _, manifest := range []string{"", "abc  ../../secret\n", "abc  agent-deck_1.0.0_linux_amd64.tar.gz\ndef  agent-deck_2.0.0_linux_arm64.tar.gz\n"} {
 		dir := t.TempDir()

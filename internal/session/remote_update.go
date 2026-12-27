@@ -765,6 +765,11 @@ func (o RemoteUpdateOptions) withDefaults() RemoteUpdateOptions {
 // tag has no release (a source build ahead of the last tag), the latest
 // installable release is used instead and the deploy verifies against it.
 func FetchRemoteUpdateRelease(target string) (*update.Release, error) {
+	// Upstream has no release of an Agents Docket build, and its latest one
+	// would replace the fork on the remote.
+	if strings.Contains(target, "+docket.") {
+		return nil, errors.New("an Agents Docket build is not a release; send it with remote update --from-build")
+	}
 	if isReleaseVersion(target) {
 		if release, err := update.FetchReleaseByTag(target); err == nil {
 			return release, nil

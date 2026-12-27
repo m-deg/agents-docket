@@ -163,6 +163,17 @@ func TestAutoAccountPicksMostUsageLeft(t *testing.T) {
 				}
 			}
 		}, ""},
+		// Claude removes the account from its settings and leaves the credentials.
+		{"a slot is signed out although its credentials file is still there", func(t *testing.T, home string) {
+			autoUsage(t, "default", week(50))
+			autoUsage(t, "work", week(10))
+			autoWrite(t, filepath.Join(home, ".claude-work", ".claude.json"), `{"hasCompletedOnboarding":true}`)
+		}, ""},
+		{"an API key is a sign-in without an account", func(t *testing.T, home string) {
+			autoUsage(t, "default", week(50))
+			autoUsage(t, "work", week(10))
+			autoWrite(t, filepath.Join(home, ".claude-work", ".claude.json"), `{"primaryApiKey":"fixture"}`)
+		}, "work"},
 		{"a refused account is skipped although its reading shows room", func(t *testing.T, home string) {
 			autoUsage(t, "default", week(43))
 			autoUsage(t, "work", week(53))

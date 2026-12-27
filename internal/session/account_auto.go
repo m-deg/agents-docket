@@ -284,11 +284,7 @@ func lastTurnOfAccount(path, uuid string, movedAt, now time.Time) (last transcri
 // claudeAccountUUID returns the ID of the account signed in at dir, or "".
 // Claude keeps the implicit ~/.claude's settings beside it, at ~/.claude.json.
 func claudeAccountUUID(dir string) string {
-	paths := []string{filepath.Join(dir, ".claude.json")}
-	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(dir) == filepath.Join(home, ".claude") {
-		paths = append(paths, filepath.Join(home, ".claude.json"))
-	}
-	for _, path := range paths {
+	for _, path := range claudeStateFiles(dir) {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
@@ -303,4 +299,29 @@ func claudeAccountUUID(dir string) string {
 		}
 	}
 	return ""
+}
+
+// claudeStateFiles lists where Claude keeps the state of dir, with the account
+// that is signed in there.
+func claudeStateFiles(dir string) []string {
+	files := []string{filepath.Join(dir, ".claude.json")}
+	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(dir) == filepath.Join(home, ".claude") {
+		files = append(files, filepath.Join(home, ".claude.json"))
+	}
+	return files
+}
+
+// claudeSignedOut reports whether Claude signed out in dir. That removes the
+// account from its state, but leaves the credentials file. An API key in the
+// state is a sign-in of its own.
+func claudeSignedOut(dir string) bool {
+	hasState := false
+	for _, file := range claudeStateFiles(dir) {
+		if jsonFileHasAnyKey(file, "oauthAccount", "primaryApiKey", "apiKeyHelper") {
+			return false
+		}
+		_, err := os.Stat(file)
+		hasState = hasState || err == nil
+	}
+	return hasState
 }

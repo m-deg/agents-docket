@@ -111,6 +111,58 @@ func TestResolveNewSessionAccount_FailsSafeTowardLoggedIn(t *testing.T) {
 	}
 }
 
+// A sign-out leaves the credentials file and removes the account from
+// .claude.json, so those credentials no longer count.
+func TestClaudeConfigDirHasPositiveLogin_AfterSignOut(t *testing.T) {
+	skipIfLoginAssumed(t)
+	const signedOut = `{"hasCompletedOnboarding":true}`
+	for _, tc := range []struct {
+		name, state, settings string
+		want                  bool
+	}{
+		{"credentials without any state", "", "", true},
+		{"signed in", `{"oauthAccount":{"accountUuid":"u"}}`, "", true},
+		{"signed out", signedOut, "", false},
+		{"signed out, unreadable settings", signedOut, "{not json", false},
+		{"signed out, with an API key helper", signedOut, `{"apiKeyHelper":"/bin/true"}`, true},
+		{"API key", `{"primaryApiKey":"fixture"}`, "", true},
+		{"state being written", `{"oauthAcc`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			dir := t.TempDir()
+			for file, content := range map[string]string{credentialsFileName: `{"claudeAiOauth":{}}`, ".claude.json": tc.state, "settings.json": tc.settings} {
+				if content == "" {
+					continue
+				}
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := claudeConfigDirHasPositiveLogin(dir); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+	// The state of ~/.claude is beside it.
+	for state, want := range map[string]bool{signedOut: false, `{"primaryApiKey":"fixture"}`: true} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		dir := filepath.Join(home, ".claude")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for path, content := range map[string]string{filepath.Join(dir, credentialsFileName): `{"claudeAiOauth":{}}`, filepath.Join(home, ".claude.json"): state} {
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := claudeConfigDirHasPositiveLogin(dir); got != want {
+			t.Fatalf("~/.claude with %s: got %v, want %v", state, got, want)
+		}
+	}
+}
+
 func TestClaudeConfigDirHasLogin_PresenceOnly(t *testing.T) {
 	skipIfLoginAssumed(t)
 	for _, k := range []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"} {

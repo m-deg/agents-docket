@@ -273,10 +273,10 @@ func claudeConfigDirHasLoginOnDisk(dir string) bool {
 }
 
 // claudeConfigDirHasPositiveLogin reports whether dir shows a login: a
-// non-empty credentials file, or oauthAccount, primaryApiKey or apiKeyHelper
-// in its .claude.json, or apiKeyHelper in its settings files. Unreadable or
-// unparseable files do not count. On macOS the keychain cannot be probed, so a
-// configured dir is assumed logged in.
+// non-empty credentials file that no sign-out left behind, or oauthAccount,
+// primaryApiKey or apiKeyHelper in its .claude.json, or apiKeyHelper in its
+// settings files. Unreadable or unparseable files do not count. On macOS the
+// keychain cannot be probed, so a configured dir is assumed logged in.
 func claudeConfigDirHasPositiveLogin(dir string) bool {
 	if dir == "" {
 		return false
@@ -284,7 +284,7 @@ func claudeConfigDirHasPositiveLogin(dir string) bool {
 	if runtime.GOOS == "darwin" {
 		return true
 	}
-	if st, err := os.Stat(filepath.Join(dir, credentialsFileName)); err == nil && st.Size() > 0 {
+	if st, err := os.Stat(filepath.Join(dir, credentialsFileName)); err == nil && st.Size() > 0 && !claudeSignedOut(dir) {
 		return true
 	}
 	positive := func(path string, keys ...string) bool {
