@@ -90,7 +90,7 @@ func (s *Session) CaptureClientPane(ctx context.Context, pid int) (string, error
 				if p, sessName, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && p == want && sessName != "" {
 					capOut, capErr := commandOutput(s.tmuxCmdContext(qctx, "capture-pane", "-t", sessName, "-p", "-e"))
 					if capErr == nil {
-						return string(capOut), nil
+						return codexUsualPrompt(string(capOut)), nil
 					}
 					break
 				}

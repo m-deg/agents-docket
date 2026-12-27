@@ -53,7 +53,7 @@ func (p *PinnedPane) CapturePaneFresh() (string, error) {
 		}
 		return "", fmt.Errorf("failed to capture pane: %w", err)
 	}
-	return string(output), nil
+	return codexUsualPrompt(string(output)), nil
 }
 
 // GetStatus is the session's status (it is not pane specific).

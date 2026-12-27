@@ -101,6 +101,7 @@ func (s *Session) CapturePane() (string, error) {
 		if pm := GetPipeManager(); pm != nil {
 			pipeStart := time.Now()
 			if content, pipeErr := pm.CapturePane(s.TmuxName()); pipeErr == nil {
+				content = codexUsualPrompt(content)
 				s.cacheMu.Lock()
 				s.cacheContent = content
 				s.cacheTime = time.Now()
@@ -131,7 +132,7 @@ func (s *Session) CapturePane() (string, error) {
 			return "", fmt.Errorf("failed to capture pane: %w", err)
 		}
 
-		content := string(output)
+		content := codexUsualPrompt(string(output))
 
 		s.cacheMu.Lock()
 		s.cacheContent = content
@@ -177,7 +178,7 @@ func (s *Session) CapturePaneFresh() (string, error) {
 		return "", fmt.Errorf("failed to capture pane: %w", err)
 	}
 
-	content := string(output)
+	content := codexUsualPrompt(string(output))
 	s.cacheMu.Lock()
 	s.cacheContent = content
 	s.cacheTime = time.Now()
@@ -203,7 +204,7 @@ func (s *Session) CapturePrimaryPaneFresh() (string, error) {
 		}
 		return "", fmt.Errorf("failed to capture pane: %w", err)
 	}
-	return string(output), nil
+	return codexUsualPrompt(string(output)), nil
 }
 
 // CaptureFullHistory captures the scrollback history (limited to last 2000 lines for performance)
@@ -220,7 +221,7 @@ func (s *Session) CaptureFullHistory() (string, error) {
 		}
 		return "", fmt.Errorf("failed to capture history: %w", err)
 	}
-	return string(output), nil
+	return codexUsualPrompt(string(output)), nil
 }
 
 // CaptureHistoryLines captures the last n lines of the pane's scrollback,
@@ -261,7 +262,7 @@ func (s *Session) CapturePrimaryFullHistory() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to capture primary history: %w", err)
 	}
-	return string(output), nil
+	return codexUsualPrompt(string(output)), nil
 }
 
 // CaptureWindowFullHistory captures the scrollback history of a specific window (last 2000 lines).

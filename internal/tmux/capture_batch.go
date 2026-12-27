@@ -326,7 +326,7 @@ func captureBatchMarker() string {
 func (s *Session) primeCapture(content string, now time.Time) {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	s.cacheContent = content
+	s.cacheContent = codexUsualPrompt(content)
 	s.cacheTime = now
 	s.cachePrimedUntil = now.Add(capturePrimeTTL)
 	s.captureSkipUntil = time.Time{}
