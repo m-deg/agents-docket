@@ -370,11 +370,20 @@ func ingestClaudeStatusLine(profile string, payload []byte, readErr error) error
 	if !ok {
 		return cacheClaudeStatusline(profile, payload)
 	}
-	store, err := resolveQuotaStore(profile)
+	name, err := session.ResolveProfileForStorage(profile)
+	if err != nil {
+		return fmt.Errorf("resolving profile: %w", err)
+	}
+	configDir, err := statuslineConfigDir()
 	if err != nil {
 		return err
 	}
-	if err := store.Save(snapshot); err != nil {
+	report := session.ClaudeUsageReport{Reading: snapshot}
+	if previous, err := previousClaudeUsage(profile, payload, report); err == nil {
+		report.Previous = &previous
+	}
+	slot := session.ClaudeAccountSlot{Name: name, ConfigDir: configDir}
+	if err := session.SaveClaudeUsage(slot, report, time.Now()); err != nil {
 		return fmt.Errorf("caching Claude quota: %w", err)
 	}
 	return cacheClaudeStatusline(profile, payload)

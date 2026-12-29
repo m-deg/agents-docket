@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -16,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/asheshgoplani/agent-deck/internal/events"
+	"github.com/asheshgoplani/agent-deck/internal/quota"
 	"github.com/asheshgoplani/agent-deck/internal/sandboxguard"
 	"github.com/asheshgoplani/agent-deck/internal/session"
 	"github.com/asheshgoplani/agent-deck/internal/statedb"
@@ -66,6 +68,61 @@ func cacheClaudeStatusline(profile string, payload []byte) error {
 	bus := events.OpenProfile(storage.Profile())
 	bus.Publish("usage.statusline", sessionID, record)
 	return bus.Close()
+}
+
+// previousClaudeUsage returns what the payload's session reported before. It is
+// empty when that is nothing or when no store keeps such records.
+func previousClaudeUsage(profile string, payload []byte, report session.ClaudeUsageReport) (quota.Snapshot, error) {
+	var input struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := json.Unmarshal(payload, &input); err != nil || input.SessionID == "" {
+		return quota.Snapshot{}, err
+	}
+	ownerProfile, ok, err := statuslineOwnerProfile(profile, input.SessionID)
+	if err != nil || !ok {
+		return quota.Snapshot{}, err
+	}
+	storage, err := session.NewLiveReadOnlyStorageWithProfile(ownerProfile)
+	if err != nil {
+		return quota.Snapshot{}, err
+	}
+	defer storage.Close()
+	record, err := storage.GetDB().ClaudeStatuslineByNativeID(input.SessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return repeatedClaudeUsage(storage.GetDB(), report)
+	}
+	if err != nil {
+		return quota.Snapshot{}, err
+	}
+	return recordedClaudeUsage(record)
+}
+
+// repeatedClaudeUsage returns the usage of a session that reported the same
+// numbers, or an empty one when they are new. After /clear, Claude repeats the
+// numbers from before under a new session ID.
+func repeatedClaudeUsage(db *statedb.StateDB, report session.ClaudeUsageReport) (quota.Snapshot, error) {
+	records, err := db.ClaudeStatuslines()
+	if err != nil {
+		return quota.Snapshot{}, err
+	}
+	for _, record := range records {
+		if usage, err := recordedClaudeUsage(record); err == nil && report.Repeats(usage) {
+			return usage, nil
+		}
+	}
+	return quota.Snapshot{}, nil
+}
+
+// recordedClaudeUsage returns the usage in a record, which names the limits as
+// the payload does.
+func recordedClaudeUsage(record *statedb.ClaudeStatusline) (quota.Snapshot, error) {
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		return quota.Snapshot{}, err
+	}
+	usage, _, err := quota.ParseStatusLine(bytes.NewReader(encoded))
+	return usage, err
 }
 
 func usageStatusline(profile string, args []string, out, diagnostic io.Writer) int {
@@ -217,29 +274,30 @@ func statuslineHelpRequested(args []string) bool {
 	return false
 }
 
+// statuslineConfigDir returns the config dir the status line runs under:
+// $CLAUDE_CONFIG_DIR when set (agent-deck exports it for a slot's sessions),
+// else ~/.claude. A feed profile selects storage, not the account that
+// produced the payload.
+func statuslineConfigDir() (string, error) {
+	for _, kv := range inheritedEnviron() {
+		if dir, ok := strings.CutPrefix(kv, "CLAUDE_CONFIG_DIR="); ok && dir != "" {
+			return session.ExpandPath(dir), nil
+		}
+	}
+	return sandboxguard.HomeJoin("Claude config dir (~/.claude)", ".claude")
+}
+
 // statuslineAccount names the configured Claude account slot whose config dir
-// the status line ran under: $CLAUDE_CONFIG_DIR when set (agent-deck exports
-// it for a slot's sessions), else ~/.claude. "" when no configured slot uses
-// that dir; the feed profile breaks a tie between slots sharing one dir.
+// the status line ran under. "" when no configured slot uses that dir; the
+// feed profile breaks a tie between slots sharing one dir.
 func statuslineAccount(feedProfile string) string {
 	config, err := session.LoadUserConfig()
 	if err != nil || config == nil {
 		return ""
 	}
-	// A feed profile selects storage, not the account that produced this payload.
-	dir := ""
-	for _, kv := range inheritedEnviron() {
-		if value, ok := strings.CutPrefix(kv, "CLAUDE_CONFIG_DIR="); ok {
-			dir = value
-			break
-		}
-	}
-	if dir == "" {
-		def, err := sandboxguard.HomeJoin("Claude config dir (~/.claude)", ".claude")
-		if err != nil {
-			return ""
-		}
-		dir = def
+	dir, err := statuslineConfigDir()
+	if err != nil {
+		return ""
 	}
 	canonical := func(path string) string {
 		path = session.ExpandPath(path)

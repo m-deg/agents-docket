@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -276,6 +277,119 @@ func TestUsageIngestClaudeStoresNothingButRateLimits(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(cached), "/home/someone/private")
 	assert.NotContains(t, string(cached), "session_id")
+}
+
+// usageLimit is one limit in a status line payload.
+type usageLimit struct {
+	kind   quota.WindowKind
+	used   float64
+	resets time.Time
+}
+
+// drawStatusLine runs the status line of a Claude session. Claude reports no
+// limits before the first reply, and then those of the session's last reply.
+func drawStatusLine(t *testing.T, home, conversation string, limits ...usageLimit) {
+	t.Helper()
+	payload := map[string]any{"session_id": conversation}
+	if len(limits) > 0 {
+		windows := map[quota.WindowKind]any{}
+		for _, l := range limits {
+			windows[l.kind] = map[string]any{"used_percentage": l.used, "resets_at": l.resets.Unix()}
+		}
+		payload["rate_limits"] = windows
+	}
+	encoded, err := json.Marshal(payload)
+	require.NoError(t, err)
+	result := runUsageCLI(t, home, string(encoded), "usage", "ingest", "claude")
+	require.Equal(t, 0, result.exitCode, result.stderr)
+}
+
+// signInToClaude records the account that is signed in at ~/.claude.
+func signInToClaude(t *testing.T, home, account string) {
+	t.Helper()
+	state := fmt.Sprintf(`{"oauthAccount":{"accountUuid":%q}}`, account)
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude.json"), []byte(state), 0o600))
+}
+
+// useWorkProfile creates a profile. Only a profile records what each session
+// has reported.
+func useWorkProfile(t *testing.T, home string) {
+	t.Helper()
+	for _, action := range []string{"create", "default"} {
+		_, stderr, code := runAgentDeck(t, home, "profile", action, "work")
+		require.Equal(t, 0, code, stderr)
+	}
+}
+
+func assertUsageShown(t *testing.T, home, want string) {
+	t.Helper()
+	assert.Contains(t, runUsageCLI(t, home, "", "usage").stdout, want)
+}
+
+// Several sessions report the usage of one account. An idle one repeats the
+// numbers of its own last reply, so the last report is not always the newest.
+func TestUsageIngestClaudeKeepsUsageThatAnIdleSessionHasNotSeen(t *testing.T) {
+	home := t.TempDir()
+	useWorkProfile(t, home)
+	resets := time.Now().Add(24 * time.Hour)
+	week := func(used float64) usageLimit { return usageLimit{quota.WindowSevenDay, used, resets} }
+	drawStatusLine(t, home, "busy")
+	drawStatusLine(t, home, "idle")
+	drawStatusLine(t, home, "idle", week(49))
+	drawStatusLine(t, home, "busy", week(90))
+	drawStatusLine(t, home, "idle", week(49))
+	assertUsageShown(t, home, "90.0%")
+
+	drawStatusLine(t, home, "busy", week(93))
+	assertUsageShown(t, home, "93.0%")
+}
+
+// Sessions stay open when their folder is signed in to another account. They
+// repeat the numbers of the account before it until their next reply.
+func TestUsageIngestClaudeIgnoresOldNumbersOfTheAccountBefore(t *testing.T) {
+	home := t.TempDir()
+	useWorkProfile(t, home)
+	now := time.Now()
+	before := usageLimit{quota.WindowSevenDay, 99, now.Add(24 * time.Hour)}
+	after := func(used float64) usageLimit {
+		return usageLimit{quota.WindowSevenDay, used, now.Add(48 * time.Hour)}
+	}
+	signInToClaude(t, home, "account-before")
+	drawStatusLine(t, home, "old", before)
+	signInToClaude(t, home, "account-after")
+	drawStatusLine(t, home, "new")
+	drawStatusLine(t, home, "new", after(18))
+	assertUsageShown(t, home, "18.0%")
+
+	drawStatusLine(t, home, "old", before)
+	assertUsageShown(t, home, "18.0%")
+	// After /clear, Claude reports the same numbers under a new session ID.
+	drawStatusLine(t, home, "old-cleared", before)
+	assertUsageShown(t, home, "18.0%")
+
+	drawStatusLine(t, home, "old", after(19))
+	assertUsageShown(t, home, "19.0%")
+}
+
+// Agent Deck can hear of a session for the first time after a limit has reset.
+func TestUsageIngestClaudeShowsANewSessionAfterTheReset(t *testing.T) {
+	home := t.TempDir()
+	useWorkProfile(t, home)
+	drawStatusLine(t, home, "before", usageLimit{quota.WindowFiveHour, 95, time.Now().Add(-time.Hour)})
+	drawStatusLine(t, home, "after", usageLimit{quota.WindowFiveHour, 91, time.Now().Add(4 * time.Hour)})
+	assertUsageShown(t, home, "91.0%")
+}
+
+// The spend limit can be raised at any time. The session's record leaves it
+// out, so nothing shows whether a lower number is old.
+func TestUsageIngestClaudeFollowsTheSpendLimit(t *testing.T) {
+	home := t.TempDir()
+	useWorkProfile(t, home)
+	resets := time.Now().Add(24 * time.Hour)
+	for _, spent := range []float64{10, 90, 45} {
+		drawStatusLine(t, home, "only", usageLimit{quota.WindowSpendLimit, spent, resets})
+		assertUsageShown(t, home, fmt.Sprintf("%.1f%%", spent))
+	}
 }
 
 func TestUsageIngestClaudeWithoutRateLimitsIsNotAnError(t *testing.T) {

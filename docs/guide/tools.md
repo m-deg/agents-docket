@@ -258,6 +258,15 @@ record also keeps the Claude session ID, capture time, model ID/display name,
 cwd, context percentage/capacity/input/output tokens, and five-hour/seven-day
 limits. Prompt text, transcript paths and all other fields are discarded.
 
+Claude repeats the numbers of a session's last reply whenever it draws the
+status line, so an idle session keeps reporting old usage. `agent-deck limits`
+therefore shows what all sessions of an account have reported, in every
+directory that is signed in to it. Only numbers that a session has not reported
+before are news. Until a limit resets, the higher of two numbers counts, unless
+the session's own number went down because the limit was raised. The usage is
+kept under the account's ID, so a directory that is signed in to another account
+later shows the usage of that account.
+
 Run `agent-deck hooks install` to wire this automatically. No custom script or
 named account is required: it includes the active Claude config directory and
 configured account directories, deduplicating aliases. The installed

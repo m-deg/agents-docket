@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -143,6 +144,56 @@ func TestLimitsDefaultAccountOwnedBySlotNotDuplicated(t *testing.T) {
 	require.Equal(t, "work", report.Accounts[0].Name)
 	require.False(t, report.Accounts[0].Default)
 	require.NotContains(t, result.stdout, `"default"`)
+}
+
+// Slots signed in to one account show its newest usage. A slot that has moved on
+// to another account does not show the usage of the one before.
+func TestLimitsShowsTheUsageOfEachAccount(t *testing.T) {
+	home := t.TempDir()
+	useWorkProfile(t, home)
+	config := "[macapp]\nplugins = true\n"
+	signIn := func(slot, account string) {
+		t.Helper()
+		dir := filepath.Join(home, ".claude-"+slot)
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		state := `{"oauthAccount":{"accountUuid":"` + account + `"}}`
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(state), 0o600))
+	}
+	for slot, account := range map[string]string{"one": "account-shared", "two": "account-shared", "moved": "account-before"} {
+		signIn(slot, account)
+		config += "[profiles." + slot + ".claude]\nconfig_dir = '" + filepath.Join(home, ".claude-"+slot) + "'\n"
+	}
+	writeMacappConfig(t, home, config)
+	t.Setenv("CODEX_HOME", filepath.Join(home, "absent-codex"))
+	resets := time.Now().Add(24 * time.Hour).Unix()
+	report := func(slot, conversation string, used int) {
+		t.Helper()
+		payload := fmt.Sprintf(`{"session_id":%q,"rate_limits":{"seven_day":{"used_percentage":%d,"resets_at":%d}}}`,
+			conversation, used, resets)
+		env := []string{"CLAUDE_CONFIG_DIR=" + filepath.Join(home, ".claude-"+slot)}
+		result := runUsageCLIEnv(t, home, payload, env, "-p", slot, "usage", "ingest", "claude")
+		require.Equal(t, 0, result.exitCode, result.stderr)
+	}
+	report("moved", "before", 99)
+	signIn("moved", "account-new")
+	report("moved", "before", 99)
+	// After /clear, Claude reports the same numbers under a new session ID.
+	report("moved", "before-cleared", 99)
+	report("one", "idle", 40)
+	report("two", "busy", 90)
+	report("one", "idle", 40)
+
+	result := runUsageCLI(t, home, "", "limits", "--json")
+	require.Equal(t, 0, result.exitCode, result.stderr)
+	require.NotContains(t, result.stdout, "account-")
+	accounts := decodeLimits(t, result.stdout)
+	for _, slot := range []string{"one", "two"} {
+		account, _ := claudeAccount(accounts, slot)
+		require.Len(t, account.Windows, 1, result.stdout)
+		require.Equal(t, 90.0, account.Windows[0].UsedPct, result.stdout)
+	}
+	moved, _ := claudeAccount(accounts, "moved")
+	require.Empty(t, moved.Windows, result.stdout)
 }
 
 // T21-7 "remote default-only host" as the Mac app runs it: the remote has

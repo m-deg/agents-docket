@@ -111,28 +111,15 @@ func (a *autoAccount) sameAccount(dir, uuid string) bool {
 // read fills in the usage left from every folder signed in to the account.
 func (a *autoAccount) read(folders []ClaudeAccountSlot, moves map[string]time.Time, now time.Time) {
 	var resets map[quota.WindowKind]time.Time
-	a.used, resets, a.known = reportedUsage(folders, now)
+	a.used, resets, a.known = reportedUsage(ClaudeUsage(a.slot), now)
 	a.full = a.used >= 100 || accountRefused(folders, a.uuid, resets, moves, now)
 }
 
-// reportedUsage returns the fuller window of the newest reading in folders,
-// and when each window resets.
-func reportedUsage(folders []ClaudeAccountSlot, now time.Time) (used float64, resets map[quota.WindowKind]time.Time, known bool) {
-	var newest quota.Snapshot
-	for _, folder := range folders {
-		store, err := quota.NewStore(folder.Name)
-		if err != nil {
-			continue
-		}
-		snapshots, _ := store.Load()
-		for _, snapshot := range snapshots {
-			if snapshot.ID == quota.ProviderClaude && len(snapshot.Windows) > 0 && snapshot.UpdatedAt >= newest.UpdatedAt {
-				newest = snapshot
-			}
-		}
-	}
+// reportedUsage returns the fuller window of a reading, and when each window
+// resets.
+func reportedUsage(reading quota.Snapshot, now time.Time) (used float64, resets map[quota.WindowKind]time.Time, known bool) {
 	resets = map[quota.WindowKind]time.Time{}
-	for _, w := range newest.Windows {
+	for _, w := range reading.Windows {
 		if w.Kind != quota.WindowFiveHour && w.Kind != quota.WindowSevenDay {
 			continue
 		}
@@ -302,12 +289,20 @@ func claudeAccountUUID(dir string) string {
 }
 
 // claudeStateFiles lists where Claude keeps the state of dir, with the account
-// that is signed in there.
+// that is signed in there. ~/.claude has two places, depending on whether
+// CLAUDE_CONFIG_DIR names it. The file in use comes first.
 func claudeStateFiles(dir string) []string {
 	files := []string{filepath.Join(dir, ".claude.json")}
 	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(dir) == filepath.Join(home, ".claude") {
 		files = append(files, filepath.Join(home, ".claude.json"))
 	}
+	modified := func(path string) (at time.Time) {
+		if info, err := os.Stat(path); err == nil {
+			at = info.ModTime()
+		}
+		return at
+	}
+	slices.SortStableFunc(files, func(a, b string) int { return modified(b).Compare(modified(a)) })
 	return files
 }
 

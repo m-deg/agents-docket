@@ -40,10 +40,10 @@ const maxProviderIDLen = 64
 // Store is the on-disk quota cache for one profile.
 //
 // ONE FILE PER PROVIDER, deliberately. Claude's snapshot is PUSHED by the
-// statusLine ingester — potentially by several concurrent Claude sessions —
-// while Z.ai's is PULLED by `agent-deck usage`. Separate files mean those
-// writers never read-modify-write the same file, so there is no lock to hold
-// and no lost update to reason about. Load simply reads the directory.
+// statusLine ingester — potentially by several concurrent Claude sessions,
+// which session.SaveClaudeUsage lets in one at a time — while Z.ai's is PULLED
+// by `agent-deck usage`. Separate files mean those two never write the same
+// file. Load simply reads the directory.
 //
 // The per-profile subdirectory keeps a future multi-account story open without
 // a schema change, and matches how the rest of agent-deck keys on-disk state.

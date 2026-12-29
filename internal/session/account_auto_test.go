@@ -71,19 +71,31 @@ func autoUsage(t *testing.T, name string, windows ...autoWindow) {
 	autoUsageAt(t, name, time.Now(), windows...)
 }
 
+// autoUsageAt saves a reading where the status line of slot name does: under the
+// account signed in there, with a copy under the slot.
 func autoUsageAt(t *testing.T, name string, at time.Time, windows ...autoWindow) {
 	t.Helper()
-	store, err := quota.NewStore(name)
+	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
+	}
+	dir := filepath.Join(home, ".claude-"+name)
+	if name == "default" {
+		dir = filepath.Join(home, ".claude")
 	}
 	snap := quota.Snapshot{ID: quota.ProviderClaude, Label: "Claude", UpdatedAt: at.Unix()}
 	for _, w := range windows {
 		reset := w.resets.Unix()
 		snap.Windows = append(snap.Windows, quota.Window{Kind: w.kind, Label: string(w.kind), UsedPercentage: w.used, ResetsAt: &reset})
 	}
-	if err := store.Save(snap); err != nil {
-		t.Fatal(err)
+	for _, owner := range []string{claudeAccountUUID(dir), name} {
+		store, err := quota.NewStore(owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Save(snap); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -219,6 +231,18 @@ func TestAutoAccountPicksMostUsageLeft(t *testing.T) {
 			autoUsageAt(t, "work", in(-time.Hour), week(10))
 			autoUsage(t, "personal", week(60))
 		}, ""},
+		{"an idle session in one folder does not hide the account's newest reading", func(t *testing.T, home string) {
+			autoSignIn(t, filepath.Join(home, ".claude-personal"), autoUUIDWork)
+			autoUsage(t, "default", week(50))
+			autoUsage(t, "personal", week(10))
+			autoUsageAt(t, "work", in(-time.Minute), week(90))
+		}, ""},
+		{"the usage of the account before does not count for a new sign-in", func(t *testing.T, home string) {
+			autoUsage(t, "default", week(100))
+			autoUsage(t, "personal", week(100))
+			autoUsage(t, "work", week(100))
+			autoSignIn(t, filepath.Join(home, ".claude-work"), "uuid-new")
+		}, "work"},
 		{"an account refused in one folder is skipped in its other folder", func(t *testing.T, home string) {
 			autoSignIn(t, filepath.Join(home, ".claude-personal"), autoUUIDWork)
 			autoUsage(t, "default", week(90))

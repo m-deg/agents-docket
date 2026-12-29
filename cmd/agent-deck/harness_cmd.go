@@ -382,7 +382,8 @@ func epochRFC3339(sec *int64) string {
 // statusLine ingester `agent-deck hooks install` wires): every configured
 // slot, then the active default login when no slot owns its config directory
 // (CORE-CHANGES 9), under the name hooks install wires its feed with, so the
-// same quota cache is read. The default login is never made a slot.
+// same quota cache is read. The default login is never made a slot. Slots
+// signed in to one account all show what its sessions have reported.
 func claudeLimits(cfg *session.UserConfig, now time.Time) []limitAccountJSON {
 	var out []limitAccountJSON
 	slots := []session.ClaudeAccountSlot{}
@@ -398,26 +399,18 @@ func claudeLimits(cfg *session.UserConfig, now time.Time) []limitAccountJSON {
 	}
 	for _, a := range slots {
 		acc := limitAccountJSON{Harness: "claude", Name: a.Name, Windows: []limitWindowJSON{}, Source: "quota cache (statusLine ingester)", Default: !named[a.Name], ConfigDir: a.ConfigDir}
-		store, err := quota.NewStore(a.Name)
-		if err == nil {
-			snaps, _ := store.Load()
-			for _, s := range snaps {
-				if s.ID != quota.ProviderClaude {
-					continue
-				}
-				acc.Error = s.Error
-				if s.UpdatedAt > 0 {
-					acc.UpdatedAt = time.Unix(s.UpdatedAt, 0).UTC().Format(time.RFC3339)
-					acc.Stale = session.AccountUsageStale(true, time.Unix(s.UpdatedAt, 0), now)
-				}
-				for _, w := range s.Windows {
-					label := map[quota.WindowKind]string{quota.WindowFiveHour: "5h", quota.WindowSevenDay: "7d"}[w.Kind]
-					if label == "" {
-						label = w.Label
-					}
-					acc.Windows = append(acc.Windows, limitWindowJSON{Window: label, UsedPct: w.UsedPercentage, ResetsAt: epochRFC3339(w.ResetsAt), Expired: w.Expired(now)})
-				}
+		s := session.ClaudeUsage(a)
+		acc.Error = s.Error
+		if s.UpdatedAt > 0 {
+			acc.UpdatedAt = time.Unix(s.UpdatedAt, 0).UTC().Format(time.RFC3339)
+			acc.Stale = session.AccountUsageStale(true, time.Unix(s.UpdatedAt, 0), now)
+		}
+		for _, w := range s.Windows {
+			label := map[quota.WindowKind]string{quota.WindowFiveHour: "5h", quota.WindowSevenDay: "7d"}[w.Kind]
+			if label == "" {
+				label = w.Label
 			}
+			acc.Windows = append(acc.Windows, limitWindowJSON{Window: label, UsedPct: w.UsedPercentage, ResetsAt: epochRFC3339(w.ResetsAt), Expired: w.Expired(now)})
 		}
 		if len(acc.Windows) == 0 && acc.Error == "" {
 			if !session.UsageFeedStatus(a.ConfigDir, a.Name).Wired {

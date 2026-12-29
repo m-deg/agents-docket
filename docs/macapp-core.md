@@ -355,7 +355,8 @@ under `--json`):
 
 Claude figures come per account slot from the quota cache that
 `agent-deck hooks install` wires (the statusLine ingester), with `resets_at`
-as Claude reported it. The active default login (`~/.claude`, or the resolved
+as Claude reported it. Slots signed in to one account all show what its
+sessions have reported. The active default login (`~/.claude`, or the resolved
 `CLAUDE_CONFIG_DIR`) that no `[profiles.<name>.claude]` slot owns is listed
 too, as `"name": "default"` with `"default": true` (`default-claude-N` when a
 slot is already named `default`), read from the same cache its statusLine

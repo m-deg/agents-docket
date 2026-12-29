@@ -160,13 +160,41 @@ func (s *StateDB) ClaudeStatuslineForSession(target string) (*ClaudeStatusline, 
 	if owners != 1 {
 		return nil, sql.ErrNoRows
 	}
+	return s.ClaudeStatuslineByNativeID(nativeID)
+}
+
+// ClaudeStatuslineByNativeID returns the last record of a Claude session, also
+// when no registry session owns it.
+func (s *StateDB) ClaudeStatuslineByNativeID(nativeID string) (*ClaudeStatusline, error) {
 	var raw []byte
-	if err = s.db.QueryRow(`SELECT record FROM claude_statuslines WHERE claude_session_id = ?`, nativeID).Scan(&raw); err != nil {
+	if err := s.db.QueryRow(`SELECT record FROM claude_statuslines WHERE claude_session_id = ?`, nativeID).Scan(&raw); err != nil {
 		return nil, err
 	}
 	var record ClaudeStatusline
-	if err = json.Unmarshal(raw, &record); err != nil {
+	if err := json.Unmarshal(raw, &record); err != nil {
 		return nil, err
 	}
 	return &record, nil
+}
+
+// ClaudeStatuslines returns the last record of every Claude session.
+func (s *StateDB) ClaudeStatuslines() ([]*ClaudeStatusline, error) {
+	rows, err := s.db.Query(`SELECT record FROM claude_statuslines`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var records []*ClaudeStatusline
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var record ClaudeStatusline
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return nil, err
+		}
+		records = append(records, &record)
+	}
+	return records, rows.Err()
 }
