@@ -101,7 +101,7 @@ func (s *Session) CapturePane() (string, error) {
 		if pm := GetPipeManager(); pm != nil {
 			pipeStart := time.Now()
 			if content, pipeErr := pm.CapturePane(s.TmuxName()); pipeErr == nil {
-				content = codexUsualPrompt(content)
+				content = judgedPane(content)
 				s.cacheMu.Lock()
 				s.cacheContent = content
 				s.cacheTime = time.Now()
@@ -132,7 +132,7 @@ func (s *Session) CapturePane() (string, error) {
 			return "", fmt.Errorf("failed to capture pane: %w", err)
 		}
 
-		content := codexUsualPrompt(string(output))
+		content := judgedPane(string(output))
 
 		s.cacheMu.Lock()
 		s.cacheContent = content
@@ -161,6 +161,22 @@ func (s *Session) CapturePane() (string, error) {
 func (s *Session) CapturePaneFresh() (string, error) {
 	s.invalidateCache()
 
+	shown, err := s.CaptureShownPane()
+	if err != nil {
+		return "", err
+	}
+	content := withoutClaudeSidePanel(shown)
+	s.cacheMu.Lock()
+	s.cacheContent = content
+	s.cacheTime = time.Now()
+	s.cacheMu.Unlock()
+
+	return content, nil
+}
+
+// CaptureShownPane captures the pane as a person sees it, including a panel
+// beside the conversation.
+func (s *Session) CaptureShownPane() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	cmd := s.tmuxCmdContext(ctx, "capture-pane", "-t", s.TmuxName(), "-p", "-e")
@@ -178,13 +194,7 @@ func (s *Session) CapturePaneFresh() (string, error) {
 		return "", fmt.Errorf("failed to capture pane: %w", err)
 	}
 
-	content := codexUsualPrompt(string(output))
-	s.cacheMu.Lock()
-	s.cacheContent = content
-	s.cacheTime = time.Now()
-	s.cacheMu.Unlock()
-
-	return content, nil
+	return codexUsualPrompt(string(output)), nil
 }
 
 // CapturePrimaryPaneFresh is CapturePaneFresh for the managed agent window,
@@ -204,7 +214,7 @@ func (s *Session) CapturePrimaryPaneFresh() (string, error) {
 		}
 		return "", fmt.Errorf("failed to capture pane: %w", err)
 	}
-	return codexUsualPrompt(string(output)), nil
+	return judgedPane(string(output)), nil
 }
 
 // CaptureFullHistory captures the scrollback history (limited to last 2000 lines for performance)

@@ -52,7 +52,7 @@ func captureVisiblePane(inst *session.Instance) (string, error) {
 	if inst == nil || inst.GetTmuxSession() == nil {
 		return "", fmt.Errorf("session has no tmux pane")
 	}
-	return inst.GetTmuxSession().CapturePaneFresh()
+	return inst.GetTmuxSession().CaptureShownPane()
 }
 
 // copyVisiblePane captures exactly the selected local session's visible pane

@@ -390,13 +390,6 @@ func (d *PromptDetector) hasClaudePrompt(content string) bool {
 	if hasSameLineTimingCue(busyLower) {
 		return false // Actively processing (any whimsical word with timing info)
 	}
-	// Legacy patterns (pre-2.1.25)
-	if strings.Contains(busyLower, "thinking") && strings.Contains(busyLower, "tokens") {
-		return false // Actively thinking
-	}
-	if strings.Contains(busyLower, "connecting") && strings.Contains(busyLower, "tokens") {
-		return false // Connecting state
-	}
 
 	// ═══════════════════════════════════════════════════════════════════════
 	// WAITING indicators - Permission prompts (normal mode)
