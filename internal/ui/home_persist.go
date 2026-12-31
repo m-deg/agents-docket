@@ -847,10 +847,7 @@ func (h *Home) loadUIState() {
 	// Apply preview mode, status filter, and group view mode immediately
 	h.previewMode = PreviewMode(state.PreviewMode)
 	h.statusFilter = session.Status(state.StatusFilter)
-	h.groupViewMode = session.GroupViewMode(state.GroupViewMode)
-	if h.groupViewMode < session.GroupViewNormal || h.groupViewMode >= session.GroupViewModeCount {
-		h.groupViewMode = session.GroupViewNormal
-	}
+	h.groupViewMode = session.RestoredGroupViewMode(state.GroupViewMode)
 	h.timeFilter = session.TimeFilterMode(state.TimeFilterMode)
 	if h.timeFilter < session.TimeFilterAll || h.timeFilter >= session.TimeFilterModeCount {
 		h.timeFilter = session.TimeFilterAll
@@ -886,10 +883,7 @@ func (h *Home) applyUIState(state uiState) {
 	h.activeFilterHideStopped = state.StatusFilter == string(FilterModeActive) && state.ActiveFilterHideStopped
 	h.previewMode = PreviewMode(state.PreviewMode)
 	h.statusFilter = session.Status(state.StatusFilter)
-	h.groupViewMode = session.GroupViewMode(state.GroupViewMode)
-	if h.groupViewMode < session.GroupViewNormal || h.groupViewMode >= session.GroupViewModeCount {
-		h.groupViewMode = session.GroupViewNormal
-	}
+	h.groupViewMode = session.RestoredGroupViewMode(state.GroupViewMode)
 	h.sidebarMode = sidebarPresentation(state.SidebarMode)
 	if h.sidebarMode != sidebarFlat {
 		h.sidebarMode = sidebarGrouped

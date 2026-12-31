@@ -282,17 +282,14 @@ func TestCycleGroupViewKeyTogglesMode(t *testing.T) {
 	press := func() {
 		home.handleMainKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
 	}
-	press()
-	if home.groupViewMode != session.GroupViewActiveTop {
-		t.Fatalf("after 1 press expected ActiveTop, got %v", home.groupViewMode)
-	}
+	// Agents Docket offers no "Active on top" (session.GroupViewCycleOrder).
 	press()
 	if home.groupViewMode != session.GroupViewPopulatedTop {
-		t.Fatalf("after 2 presses expected PopulatedTop, got %v", home.groupViewMode)
+		t.Fatalf("after 1 press expected PopulatedTop, got %v", home.groupViewMode)
 	}
 	press()
 	if home.groupViewMode != session.GroupViewNormal {
-		t.Fatalf("after 3 presses expected Normal again, got %v", home.groupViewMode)
+		t.Fatalf("after 2 presses expected Normal again, got %v", home.groupViewMode)
 	}
 }
 

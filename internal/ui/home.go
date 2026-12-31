@@ -409,7 +409,7 @@ type Home struct {
 	webAccessNotice     WebAccessNotice        // Web owner-auth line on its own footer row until Esc (SetWebAccessNotice)
 	logSecrets          []string               // Never written to the debug log, for the life of the TUI (redactLog)
 	previewMode         PreviewMode            // What to show in preview pane (both, output-only, analytics-only)
-	groupViewMode       session.GroupViewMode  // List partition: normal, active-on-top, populated-on-top (cycled by hotkey 't')
+	groupViewMode       session.GroupViewMode  // List partition: normal or populated-on-top (hotkey 't', session.GroupViewCycleOrder)
 	timeFilter          session.TimeFilterMode // Recency filter: all, today, 3 days, 7 days, 30 days (cycled by hotkey '*')
 	sidebarMode         sidebarPresentation    // Session navigation: grouped (default) or flat
 	compactSidebar      bool                   // Narrow session rail; manual split resizing opts out
@@ -7242,10 +7242,11 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, h.fetchSelectedPreview()
 
 	case "t":
-		// Cycle list partition: normal → active-on-top → populated-on-top → normal.
+		// Switch the list partition: normal ↔ populated-on-top
+		// (session.GroupViewCycleOrder). Neither moves a row by session status.
 		// Preserve the cursor's row identity across the rebuild.
 		selectedBefore := h.captureSelectedItemIdentity()
-		h.groupViewMode = session.GroupViewMode((int(h.groupViewMode) + 1) % session.GroupViewModeCount)
+		h.groupViewMode = session.NextGroupViewMode(h.groupViewMode)
 		h.rebuildFlatItemsPreservingSelection(selectedBefore)
 		h.skipDivider(1)
 		h.syncViewport()

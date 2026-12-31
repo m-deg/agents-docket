@@ -701,11 +701,9 @@ type UISettings struct {
 	// with an explicit `--attach`.
 	AttachOnCreate bool `toml:"attach_on_create,omitempty"`
 
-	// ActiveIncludesIdle widens the active-on-top view (`t`) so an idle
-	// session whose tmux pane is still alive stays in the top section with
-	// the running/waiting/starting ones; only sessions without a live pane
-	// (stopped, error, queued) sink below the divider. Default false keeps
-	// today's working-vs-idle split. Issue #2452.
+	// ActiveIncludesIdle has no effect in Agents Docket. It tunes upstream's
+	// active-on-top view, which Agents Docket does not offer: a session's
+	// status never moves its row (see GroupViewCycleOrder). Issue #2452.
 	ActiveIncludesIdle bool `toml:"active_includes_idle,omitempty"`
 
 	// SearchRemoteSessions adds the sessions of every configured remote to the

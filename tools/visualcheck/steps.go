@@ -62,7 +62,7 @@ var expectedFrames = []string{
 	"03-group-view", "04-collapsed", "04-expanded",
 	"05-create-dialog", "06-edit", "07-switcher", "08-mcp-manager", "09-settings",
 	"10-help-short", "10-help", "11-update-banner", "12-attach-shell", "13-detach-shell", "14-fork",
-	"15-filter-running", "16-filter-waiting", "17-time-today", "18-view-active-top",
+	"15-filter-running", "16-filter-waiting", "17-time-today", "18-view-populated-top",
 	"19-archived-empty", "20-stopped-preview", "21-filter-empty",
 	"22-triggers", "23-show-around",
 }
@@ -78,7 +78,7 @@ func stepStateVisibility(w *widthRun) error {
 		{"@", "16-filter-waiting"},
 		{"&", "21-filter-empty"},
 		{"*", "17-time-today"},
-		{"t", "18-view-active-top"},
+		{"t", "18-view-populated-top"},
 		{"^", "19-archived-empty"},
 	} {
 		if err := w.send(state.key); err != nil {
@@ -130,7 +130,7 @@ func cycleRestorePresses(key string) int {
 	case "*":
 		return session.TimeFilterModeCount - 1
 	case "t":
-		return session.GroupViewModeCount - 1
+		return len(session.GroupViewCycleOrder) - 1
 	}
 	return 0
 }
@@ -177,20 +177,27 @@ func stepJump(w *widthRun) error {
 	}, 5*time.Second)
 }
 
+// stepViewCycle captures the list after one press of the view key. The
+// gallery has no empty group, so "Populated on top" moves nothing: the frame
+// pins that the key leaves every group whole. The legend's label is the only
+// sign the view is on; it reads "Populated top" at 80 columns.
 func stepViewCycle(w *widthRun) error {
+	const viewLabel = "t Populated"
 	if err := w.send("t"); err != nil {
 		return err
 	}
-	if err := waitScreen(w, 5*time.Second, "idle / done"); err != nil {
+	if err := waitScreen(w, 5*time.Second, viewLabel); err != nil {
 		return err
 	}
 	w.capture("16-view-cycle")
-	if err := w.send("t", "t"); err != nil { // restore normal list order
-		return err
+	for range cycleRestorePresses("t") { // back to the normal view
+		if err := w.send("t"); err != nil {
+			return err
+		}
 	}
 	return w.waitFor(func() (bool, error) {
 		pane, err := w.pane()
-		return err == nil && !strings.Contains(pane, "idle / done") && !strings.Contains(pane, "empty groups"), err
+		return err == nil && !strings.Contains(pane, viewLabel), err
 	}, 5*time.Second)
 }
 

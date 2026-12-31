@@ -16,7 +16,7 @@ func TestCycleRestorePressesReturnsToDefault(t *testing.T) {
 		modes int
 	}{
 		{"*", session.TimeFilterModeCount},
-		{"t", session.GroupViewModeCount},
+		{"t", len(session.GroupViewCycleOrder)},
 	} {
 		// One press captures the frame; the restore presses must complete
 		// exactly one full cycle back to mode 0, the default.
