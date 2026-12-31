@@ -3,7 +3,7 @@ package ui
 // A session's status never splits its group: a group is one list in its stored
 // order whether its sessions are working or not. Upstream's "Active on top"
 // view split each open group in two by session status; Agents Docket does not
-// offer it (session.GroupViewCycleOrder). These tests drive the real view key,
+// offer it. These tests drive the real view key,
 // saved-state loader and list builder.
 
 import (
@@ -39,6 +39,10 @@ const wholeTwoGroupRows = "G:alpha S:a1 S:a2 S:a3 G:beta S:b1 S:b2"
 // wholeRemoteRows is activeTopFixture's remote section with every group whole.
 const wholeRemoteRows = "H:remotes/box H:remotes/box/old S:e H:remotes/box/work S:a S:b S:c S:d"
 
+// The views Agents Docket offers, spelled out so this file also compiles on a
+// tree without the fix and fails there by its assertions.
+var offeredGroupViews = []session.GroupViewMode{session.GroupViewNormal, session.GroupViewPopulatedTop}
+
 func TestViewKeyKeepsEveryGroupWhole(t *testing.T) {
 	home, _ := buildTwoGroupHome(t)
 	setOnlySessionRunning(t, home, "a2")
@@ -53,7 +57,8 @@ func TestViewKeyKeepsEveryGroupWhole(t *testing.T) {
 		home.saveUIState()
 	})
 
-	for press := 1; press <= 2*len(session.GroupViewCycleOrder); press++ {
+	// Four presses go round upstream's three views and Agents Docket's two.
+	for press := 1; press <= 4; press++ {
 		home.handleMainKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
 		if got := localRows(home); got != wholeTwoGroupRows {
 			t.Fatalf("local rows after %d presses of the view key:\n got  %s\n want %s", press, got, wholeTwoGroupRows)
@@ -65,7 +70,7 @@ func TestViewKeyKeepsEveryGroupWhole(t *testing.T) {
 }
 
 func TestGroupRowsIgnoreSessionStatus(t *testing.T) {
-	for _, mode := range session.GroupViewCycleOrder {
+	for _, mode := range offeredGroupViews {
 		t.Run(mode.Label(), func(t *testing.T) {
 			home, _ := buildTwoGroupHome(t)
 			home.groupViewMode = mode
@@ -82,7 +87,7 @@ func TestGroupRowsIgnoreSessionStatus(t *testing.T) {
 }
 
 func TestRemoteGroupRowsIgnoreSessionStatus(t *testing.T) {
-	for _, mode := range session.GroupViewCycleOrder {
+	for _, mode := range offeredGroupViews {
 		t.Run(mode.Label(), func(t *testing.T) {
 			h := newActiveTopRemoteHome(mode, session.ViewModeOptions{}, activeTopFixture(), nil)
 			if got := strings.Join(remoteRows(h.flatItems), " "); got != wholeRemoteRows {

@@ -703,7 +703,7 @@ type UISettings struct {
 
 	// ActiveIncludesIdle has no effect in Agents Docket. It tunes upstream's
 	// active-on-top view, which Agents Docket does not offer: a session's
-	// status never splits its group (see GroupViewCycleOrder). Issue #2452.
+	// status never splits its group. Issue #2452.
 	ActiveIncludesIdle bool `toml:"active_includes_idle,omitempty"`
 
 	// SearchRemoteSessions adds the sessions of every configured remote to the
