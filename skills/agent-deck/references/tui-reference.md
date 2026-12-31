@@ -187,7 +187,7 @@ its own mouse capture regardless.
 | `&` | Filter: errors only (toggle) |
 | `%` | Filter: Open only, hides stopped and error sessions by default (toggle). With custom exclusions that keep stopped visible, cycles All → Open → Open with stopped hidden → All. The selected step survives restart, including an empty Open view. |
 | `^` | Filter: view archived sessions (toggle) |
-| `t` | Toggle the populated-on-top view (**rebindable**): groups that hold a session come first and empty groups sit below an `empty groups` divider. A session's status never moves its row: Agents Docket does not offer upstream's active-on-top view, which split each open group in two by session status |
+| `t` | Toggle the populated-on-top view (**rebindable**): groups that hold a session come first and empty groups sit below an `empty groups` divider. A session's status never splits its group: Agents Docket does not offer upstream's active-on-top view, which split each open group in two by session status |
 | `*` | Cycle time filter: today / 3 days / 7 days / 30 days / all (**rebindable**) |
 | `alt+s` | Cycle the list's sort mode: manual / longest waiting / newest started / name / status (**rebindable**: `[hotkeys].sort_order`). Applies at once to local groups and to every remote host's rows, and the choice is remembered across restarts until you cycle back to the configured mode. `longest waiting` puts error → waiting → idle first and, within each, the session that has waited longest on top (the order is held for 30 seconds); `manual` is the creation order and keeps the `K`/`J` arrangement. `K`/`J` is refused while a sort mode is active — switch back to manual to reorder |
 

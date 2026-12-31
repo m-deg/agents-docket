@@ -7243,7 +7243,7 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "t":
 		// Switch the list partition: normal ↔ populated-on-top
-		// (session.GroupViewCycleOrder). Neither moves a row by session status.
+		// (session.GroupViewCycleOrder). Neither splits a group by session status.
 		// Preserve the cursor's row identity across the rebuild.
 		selectedBefore := h.captureSelectedItemIdentity()
 		h.groupViewMode = session.NextGroupViewMode(h.groupViewMode)

@@ -1,6 +1,6 @@
 package ui
 
-// A session's status never moves its row: a group is one list in its stored
+// A session's status never splits its group: a group is one list in its stored
 // order whether its sessions are working or not. Upstream's "Active on top"
 // view split each open group in two by session status; Agents Docket does not
 // offer it (session.GroupViewCycleOrder). These tests drive the real view key,

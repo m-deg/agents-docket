@@ -5,7 +5,7 @@ package session
 //
 // "Active on top" is not in it. That view splits an open group in two by
 // session status, so a group's rows move every time a session starts or stops
-// working. In Agents Docket a session's status never moves its row.
+// working. In Agents Docket a session's status never splits its group.
 // GroupViewActiveTop and its code stay as upstream wrote them, so that merges
 // from upstream stay small; the TUI picks a view only through NextGroupViewMode
 // and RestoredGroupViewMode, and neither returns it.
