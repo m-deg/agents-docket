@@ -25,6 +25,23 @@ const (
 		"\x1b[39m❯ half-typed operator text\n" +
 		"\x1b[38;5;244m────────────────────────────────────────\x1b[39m\n" +
 		"  ? for shortcuts\n"
+	// claudeUsageMenu takes the composer's place after a refusal (Claude 2.1.358).
+	claudeUsageMenu = "  ⎿  You've hit your weekly limit · resets Jan 3, 2027, 2pm (America/Los_Angeles)\n" +
+		"\x1b[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔\x1b[39m\n" +
+		"  What do you want to do?\n\n" +
+		"  \x1b[38;5;153m❯\x1b[39m \x1b[38;5;248m1. \x1b[38;5;153mStop and wait for limit to reset\x1b[39m\n" +
+		"    \x1b[38;5;248m2. \x1b[39mWait here, then continue automatically at Jan 3, 2027, 2pm\n" +
+		"    \x1b[38;5;248m3. \x1b[39mAsk your admin for more usage\n\n" +
+		"  enter to confirm · esc to cancel\n"
+	// claudeAccountQuestion stands there when the folder was signed in to another account since.
+	claudeAccountQuestion = "\x1b[38;5;220m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔\x1b[39m\n" +
+		"  \x1b[1m\x1b[38;5;220mThis session belongs to another account\x1b[0m\n\n" +
+		"  \x1b[38;5;248mStarted as    \x1b[39mfirst@example.com\n" +
+		"  \x1b[38;5;248mLogged in as  \x1b[39msecond@example.com\n\n" +
+		"  \x1b[38;5;153m❯\x1b[39m \x1b[38;5;153mExit Claude Code\x1b[39m\n" +
+		"    Change login\n" +
+		"    Copy to second@example.com and continue\n\n" +
+		"  \x1b[38;5;248menter to confirm · esc to exit\x1b[39m\n"
 	idleCodexComposer  = "• Ran make lint\n\n› \x1b[2mAsk Codex to do anything\x1b[0m\n\n  gpt-6 · ~/work · Context 70% left\n"
 	draftCodexComposer = "• Ran make lint\n\n› operator draft\n\n  gpt-6 · ~/work · Context 70% left\n"
 )
@@ -502,6 +519,17 @@ func TestIdleBlockers_ListsEverythingAStopWouldLose(t *testing.T) {
 	}
 	h.panes["idle"] = idlePane(idleClaudeComposer)
 	h.panes["codex"] = idleRefreshPaneView{Raw: draftCodexComposer}
+	h.panes["menu"] = idleRefreshPaneView{Substate: SubstateUsageLimit, Raw: claudeUsageMenu}
+	h.panes["account question"] = idleRefreshPaneView{Raw: claudeAccountQuestion}
+	// The last option is highlighted, so its neighbor is above it.
+	h.panes["account question, last option"] = idleRefreshPaneView{Raw: strings.NewReplacer(
+		"❯", " ", "    Copy to", "  ❯ Copy to").Replace(claudeAccountQuestion)}
+	h.panes["dialog field"] = idleRefreshPaneView{Raw: "  API token:\n\n  ❯ half-typed\n\n  enter to confirm · esc to cancel\n"}
+	h.panes["unknown state"] = idleRefreshPaneView{Raw: idleClaudeComposer}
+	h.panes["menu under a draft"] = idleRefreshPaneView{Substate: SubstateUsageLimit, Raw: draftClaudeComposer + claudeUsageMenu}
+	// Typed text can look like an option, with or without a frame around it.
+	h.panes["numbered draft"] = idlePane(strings.Replace(draftClaudeComposer, "half-typed", "1. half-typed", 1))
+	h.panes["unframed draft"] = idlePane("some prior output\n❯ 1. half-typed operator text\n  ? for shortcuts\n")
 	for _, tc := range []struct {
 		id, tool string
 		status   Status
@@ -511,6 +539,14 @@ func TestIdleBlockers_ListsEverythingAStopWouldLose(t *testing.T) {
 		{"idle", "claude", StatusRunning, []string{"status running"}},
 		{"busy", "claude", StatusWaiting, []string{"client attached", "background work", "substate usage-limit", "composer draft", "scheduled wake-up"}},
 		{"codex", "codex", StatusIdle, []string{"composer draft"}},
+		{"menu", "claude", StatusWaiting, []string{"substate usage-limit", "dialog open", "no composer"}},
+		{"account question", "claude", StatusWaiting, []string{"dialog open", "no composer"}},
+		{"account question, last option", "claude", StatusWaiting, []string{"dialog open", "no composer"}},
+		{"dialog field", "claude", StatusWaiting, []string{"dialog open", "composer draft"}},
+		{"unknown state", "claude", StatusWaiting, []string{"substate "}},
+		{"menu under a draft", "claude", StatusWaiting, []string{"substate usage-limit", "dialog open", "composer draft"}},
+		{"numbered draft", "claude", StatusWaiting, []string{"dialog open", "composer draft"}},
+		{"unframed draft", "claude", StatusWaiting, []string{"dialog open", "composer draft"}},
 	} {
 		inst := &Instance{ID: tc.id, Tool: tc.tool, Status: tc.status}
 		if got := inst.IdleBlockers(); !slices.Equal(got, tc.want) {

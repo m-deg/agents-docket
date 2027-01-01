@@ -3,6 +3,7 @@ package send
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/asheshgoplani/agent-deck/internal/tmux"
 )
@@ -125,6 +126,37 @@ func DialogOpen(content string) bool {
 		}
 	}
 	return false
+}
+
+// dialogOptionRow is a dialog's highlighted option. Claude indents it, and
+// starts the prompt of its composer at column 0.
+var dialogOptionRow = regexp.MustCompile(`^( +[❯›] +)\S`)
+
+// DialogReplacesComposer reports a dialog that Claude draws where its composer
+// was, such as the menu after a usage limit or the question about a
+// conversation that belongs to another account. Its highlighted option starts
+// with the composer's own glyph, so ComposerDraft reads it as typed text. An
+// option has another one right above or below it. Text in an input field of a
+// dialog has none, and with a prompt row under a border the composer still
+// shows: both stay drafts.
+func DialogReplacesComposer(content string) bool {
+	lines := composerSearchLines(content)
+	for i, line := range lines {
+		if IsComposerBorderLine(line) && promptRowFirst(lines[i+1:]) {
+			return false
+		}
+	}
+	// The bottom-most marker is the one that ComposerDraft reads.
+	row := len(lines) - 1
+	for row > 0 && !isPromptMarkerRow(strings.TrimLeft(lines[row], " \t")) {
+		row--
+	}
+	option := dialogOptionRow.FindStringSubmatch(lines[row])
+	if row == 0 || option == nil || !keyHintBelow(lines[row+1:]) {
+		return false
+	}
+	col := utf8.RuneCountInString(option[1])
+	return alignedSibling(lines[row-1], col) || alignedSibling(lines[row+1], col)
 }
 
 // ComposerBounds returns the line indexes of the composer's top and bottom

@@ -170,12 +170,16 @@ func idleRefreshPaneBlockers(tool string, v idleRefreshPaneView) []string {
 		block(!background && strings.Contains(strings.ToLower(tailOf(plain, 15)), "background terminal"), "background work")
 		draft, visible = send.CodexComposerDraft(v.Raw, tmux.StripANSI)
 	} else {
-		block(v.Substate != SubstateIdleAtEmptyPrompt, "substate "+string(v.Substate))
-		block(send.DialogOpen(plain), "dialog open")
+		// A dialog explains why the pane shows no state that is known.
+		dialog := send.DialogOpen(plain)
+		block(v.Substate != SubstateIdleAtEmptyPrompt && !(dialog && v.Substate == SubstateNone), "substate "+string(v.Substate))
+		block(dialog, "dialog open")
 		// The queued hint is not a draft, but a restart would drop the
 		// input Claude holds behind it.
 		block(send.ComposerShowsQueuedHint(v.Raw, tmux.StripANSI), "queued input")
-		draft, visible = send.ComposerDraft(v.Raw, tmux.StripANSI)
+		if !send.DialogReplacesComposer(plain) {
+			draft, visible = send.ComposerDraft(v.Raw, tmux.StripANSI)
+		}
 	}
 	block(!visible, "no composer")
 	block(visible && draft != "", "composer draft")
