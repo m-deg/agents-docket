@@ -898,7 +898,14 @@ func (h *Home) statusWorker() {
 	// A timer (reset after each sweep) rather than a fixed ticker lets the cadence
 	// adapt when a sweep overruns the interval (#1366).
 	base := statusWorkerInterval(session.LoadUserConfig)
-	h.statusWorkerLoop(base, h.backgroundStatusUpdate, h.processStatusUpdate)
+	var nextCleanup time.Time
+	h.statusWorkerLoop(base, func() {
+		h.backgroundStatusUpdate()
+		if time.Now().After(nextCleanup) {
+			reapAbandonedSessions(h.profile)
+			nextCleanup = time.Now().Add(5 * time.Minute)
+		}
+	}, h.processStatusUpdate)
 }
 
 func statusWorkerInterval(load func() (*session.UserConfig, error)) time.Duration {

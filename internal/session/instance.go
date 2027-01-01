@@ -2171,7 +2171,7 @@ func (i *Instance) start(fresh bool) (startErr error) {
 
 	// Start async session ID detection for Codex
 	// This runs in background and captures the session ID once Codex creates it
-	if IsCodexCompatible(i.Tool) {
+	if IsCodexCompatible(i.Tool) && !i.standby() {
 		i.startCodexDetection()
 	}
 

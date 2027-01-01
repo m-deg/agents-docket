@@ -837,6 +837,7 @@ type Home struct {
 	// moving the cursor to it (config.toml [ui] attach_on_create). Default
 	// false: today's select-only behavior. See sessionCreatedMsg handling.
 	attachOnCreate bool
+	ready          *readyPool
 
 	// searchRemoteSessions adds remote sessions to the `/` search (config.toml
 	// [ui] search_remote_sessions, default false). Read at startup and again
@@ -2902,6 +2903,7 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 			oldCount := len(h.instances)
 			session.CarryOverReloadState(h.instances, msg.instances)
 			h.instances = msg.instances
+			h.ready.notify()
 			newCount := len(msg.instances)
 			uiLog.Debug("reload_load_sessions", slog.Int("old_count", oldCount), slog.Int("new_count", newCount), slog.String("profile", h.profile))
 			// Rebuild instanceByID map for O(1) lookup
@@ -3160,33 +3162,6 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delete(h.creatingSessions, msg.tempID)
 		}
 
-		// Handle reload scenario: session was already started in tmux, we MUST save it to JSON
-		// even during reload, otherwise the session becomes orphaned (exists in tmux but not in storage)
-		h.reloadMu.Lock()
-		reloading := h.isReloading
-		h.reloadMu.Unlock()
-		if reloading && msg.err == nil && msg.instance != nil {
-			// CRITICAL: Save the new session to JSON immediately to prevent orphaning
-			// Skip in-memory state update (reload will handle that), but persist to disk
-			uiLog.Debug("reload_save_session_created", slog.String("id", msg.instance.ID), slog.String("title", h.sessionTitle(msg.instance)))
-			h.instancesMu.Lock()
-			// Put it last in its group; a zero Order would land mid-group (#2933).
-			msg.instance.Order = session.NextSessionOrder(h.instances, msg.instance.GroupPath)
-			h.instances = append(h.instances, msg.instance)
-			h.instancesMu.Unlock()
-			// Force save to persist the session even during reload
-			h.forceSaveInstances()
-			// Surface a non-fatal setup-script warning without masking any
-			// persistence error forceSaveInstances may have set.
-			if msg.setupWarning != "" {
-				h.setError(noticeError(h.err, msg.setupWarning))
-			}
-			// Trigger another reload to pick up the new session in the UI
-			if h.storageWatcher != nil {
-				h.storageWatcher.TriggerReload()
-			}
-			return h, nil
-		}
 		if msg.err != nil {
 			h.setError(msg.err)
 			if msg.tempID != "" {
@@ -3228,6 +3203,7 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Save both instances AND groups (critical fix: was losing groups!)
 			// Use forceSave to bypass the external-change abort - new session creation MUST persist
 			h.forceSaveInstances()
+			reload := h.reloadAfterCreation()
 
 			// Surface a non-fatal setup-script warning, folded into any
 			// persistence error so an unsaved session never looks merely degraded.
@@ -3253,12 +3229,12 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// hide the footer before the user can read it.
 			if h.attachOnCreate && msg.setupWarning == "" {
 				if attachTo := h.attachSession(msg.instance); attachTo != nil {
-					return h, tea.Batch(h.fetchPreview(msg.instance, msg.instance.ID, -1), attachTo)
+					return h, tea.Batch(h.fetchPreview(msg.instance, msg.instance.ID, -1), attachTo, reload)
 				}
 			}
 
 			// Start fetching preview for the new session
-			return h, h.fetchPreview(msg.instance, msg.instance.ID, -1)
+			return h, tea.Batch(h.fetchPreview(msg.instance, msg.instance.ID, -1), reload)
 		}
 		return h, nil
 
@@ -3266,30 +3242,6 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Clean up forking state for source session
 		if msg.sourceID != "" {
 			delete(h.forkingSessions, msg.sourceID)
-		}
-
-		// Handle reload scenario: forked session was already started in tmux, we MUST save it
-		h.reloadMu.Lock()
-		reloading := h.isReloading
-		h.reloadMu.Unlock()
-		if reloading && msg.err == nil && msg.instance != nil {
-			// CRITICAL: Save the forked session to JSON immediately to prevent orphaning
-			uiLog.Debug("reload_save_session_forked", slog.String("id", msg.instance.ID), slog.String("title", h.sessionTitle(msg.instance)))
-			h.instancesMu.Lock()
-			// Put it last in its group; a zero Order would land mid-group (#2933).
-			msg.instance.Order = session.NextSessionOrder(h.instances, msg.instance.GroupPath)
-			h.instances = append(h.instances, msg.instance)
-			h.instancesMu.Unlock()
-			h.forceSaveInstances()
-			// Surface a non-fatal setup-script warning without masking any
-			// persistence error forceSaveInstances may have set.
-			if msg.setupWarning != "" {
-				h.setError(noticeError(h.err, msg.setupWarning))
-			}
-			if h.storageWatcher != nil {
-				h.storageWatcher.TriggerReload()
-			}
-			return h, nil
 		}
 
 		if msg.err != nil {
@@ -3331,6 +3283,7 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Save both instances AND groups
 			// Use forceSave to bypass the external-change abort - forked session MUST persist
 			h.forceSaveInstances()
+			reload := h.reloadAfterCreation()
 
 			// forceSaveInstances can setError on a failed persist; fold the
 			// non-fatal degradation notice into it rather than overwriting, so a
@@ -3345,7 +3298,7 @@ func (h *Home) updateInner(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 			// Start fetching preview for the forked session
-			return h, h.fetchPreview(msg.instance, msg.instance.ID, -1)
+			return h, tea.Batch(h.fetchPreview(msg.instance, msg.instance.ID, -1), reload)
 		}
 		return h, nil
 
@@ -7868,6 +7821,7 @@ func (h *Home) performFinalShutdown(shutdownPool bool) tea.Cmd {
 		}
 		// Signal background worker to stop
 		h.cancel()
+		h.StopReadySessions()
 		// A sandbox being provisioned saw the cancel above; let it roll
 		// back, or the sandbox is left running.
 		if !h.waitSandboxProvisions(sandboxQuitWait) {

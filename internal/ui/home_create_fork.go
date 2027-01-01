@@ -88,6 +88,17 @@ func (h *Home) createSessionInGroupWithWorktreeAndOptions(
 			return sessionCreatedMsg{err: err, tempID: tempID}
 		}
 
+		if h.ready != nil && !sandboxEnabled && !multiRepoEnabled && len(additionalPaths) == 0 &&
+			worktreePath == "" && worktreeRepoRoot == "" && worktreeBranch == "" &&
+			parentSessionID == "" && parentProjectPath == "" && len(claudeExtraArgs) == 0 && claudeStartQuery == "" {
+			if key, ok := newReadyKey(tool, command, path, toolOptionsJSON, launchModelID); ok {
+				group := effectiveCreateGroup(groupPath, path, "", "", "", false)
+				if ready := h.ready.claim(key, claudeAccount, name, group, autoName); ready != nil {
+					ready.RecordTelemetryCreate(telemetry.ViaTUINew)
+					return sessionCreatedMsg{instance: ready, tempID: tempID}
+				}
+			}
+		}
 		// Resolve the account BEFORE anything is created: a refusal here must
 		// leave no worktree, branch or session behind.
 		resolvedAccount, accErr := resolveCreateAccount(claudeAccount, tool, command, sandboxEnabled, effectiveCreateGroup(groupPath, path, worktreePath, worktreeRepoRoot, worktreeBranch, multiRepoEnabled), accountParent)

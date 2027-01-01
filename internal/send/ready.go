@@ -306,6 +306,19 @@ func codexComposerReady(content string) bool {
 	return classifyCodexPane(content) == codexPaneComposer
 }
 
+// EmptyAgentPrompt checks a fresh ANSI capture without typing anything.
+func EmptyAgentPrompt(tool, raw string) bool {
+	if tool == "claude" {
+		return ClaudeComposerReady(raw).Ready
+	}
+	content := tmux.StripANSI(raw)
+	if tool != "codex" || paneLooksBusy(content) || !codexComposerReady(content) {
+		return false
+	}
+	draft, visible := CodexComposerDraft(raw, tmux.StripANSI)
+	return visible && draft == ""
+}
+
 func paneLooksBusy(content string) bool {
 	lower := strings.ToLower(content)
 	return strings.Contains(lower, "ctrl+c to interrupt") ||

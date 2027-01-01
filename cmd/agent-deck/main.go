@@ -1363,7 +1363,10 @@ func main() {
 	homeModel := ui.NewHomeWithProfileAndMode(profile, webHeadless)
 	setTelemetrySignalClose(homeModel.CloseTelemetry)
 	setWatcherEngineSignalStop(homeModel.StopWatcherEngine)
-	setUndoableDeletesSignalFinalize(func() { homeModel.FinalizeUndoableDeletes(3 * time.Second) })
+	setUndoableDeletesSignalFinalize(func() {
+		homeModel.StopReadySessions()
+		homeModel.FinalizeUndoableDeletes(3 * time.Second)
+	})
 	// Once per process (TUI and web): sweep the deletes an earlier process
 	// left undoable when it crashed or was killed. Off the startup path.
 	go homeModel.ReconcileRemovedSessionSweeps()
@@ -1547,6 +1550,7 @@ func main() {
 
 		webMutator := ui.NewWebMutator(homeModel)
 		setUndoableDeletesSignalFinalize(func() {
+			homeModel.StopReadySessions()
 			homeModel.FinalizeUndoableDeletes(3 * time.Second)
 			webMutator.FinalizePendingDeletesWithin(3 * time.Second)
 		})

@@ -729,6 +729,7 @@ type Session struct {
 	// Keys are tmux option names, values are their settings.
 	// Example: {"allow-passthrough": "all", "history-limit": "50000"}
 	OptionOverrides map[string]string
+	StandbyMarker   string
 
 	// RunCommandAsInitialProcess launches Start(command) as the pane's initial
 	// process instead of sending it via SendKeysAndEnter after session creation.

@@ -563,8 +563,8 @@ func DiscoverAllTmuxSessions() ([]*Session, error) {
 	// and SplitN below relies on that so the path is never truncated at an
 	// embedded colon.
 	socket := DefaultSocketName()
-	output, err := runBoundedOutput(socket, "list-sessions", "-F",
-		"#{session_name}:#{session_created}:#{pane_current_command}:#{pane_current_path}")
+	output, err := runBoundedOutput(socket, "list-sessions",
+		"-f", "#{==:#{@agentdeck_ready},}", "-F", "#{session_name}:#{session_created}:#{pane_current_command}:#{pane_current_path}")
 	if err != nil {
 		// No sessions exist
 		if strings.Contains(err.Error(), "no server running") ||

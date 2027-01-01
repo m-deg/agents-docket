@@ -700,6 +700,8 @@ type UISettings struct {
 	// `add`/`session start` are unaffected by this flag — they attach only
 	// with an explicit `--attach`.
 	AttachOnCreate bool `toml:"attach_on_create,omitempty"`
+	// ReadySessionPath sets the absolute directory for preparing fresh Claude and Codex prompts. Empty disables preparation.
+	ReadySessionPath string `toml:"ready_session_path,omitempty"`
 
 	// ActiveIncludesIdle has no effect in Agents Docket. It tunes upstream's
 	// active-on-top view, which Agents Docket does not offer: a session's

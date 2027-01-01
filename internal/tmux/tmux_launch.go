@@ -208,6 +208,9 @@ func (s *Session) startCommandSpec(workDir, command string) (string, []string) {
 		}
 	}
 
+	if s.StandbyMarker != "" {
+		tmuxArgs = append(tmuxArgs, ";", "set-option", "-t", "="+s.Name+":", "@agentdeck_ready", s.StandbyMarker)
+	}
 	unitBase := serviceUnitBase(s.Name)
 	// The socket's own binary ([tmux.binaries]); "tmux" when it has none.
 	bin := BinaryFor(s.SocketName)

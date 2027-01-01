@@ -313,6 +313,9 @@ func NewHomeWithProfileAndMode(profile string, headless bool) *Home {
 		h.remoteSessionRefreshSec = cfg.UI.GetRemoteSessionRefreshSecs()
 		h.footerMode = cfg.UI.GetFooter()
 		h.attachOnCreate = cfg.UI.GetAttachOnCreate()
+		if homeBackgroundWorkersEnabled && !headless && cfg.UI.ReadySessionPath != "" && storage != nil {
+			h.startReadyPool(cfg.UI.ReadySessionPath)
+		}
 		h.viewModeOpts.ActiveIncludesIdle = cfg.UI.GetActiveIncludesIdle()
 		h.searchRemoteSessions = cfg.UI.GetSearchRemoteSessions()
 	} else {

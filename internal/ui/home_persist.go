@@ -112,6 +112,19 @@ func (h *Home) applyObservedSnapshotInPlace(snap *statedb.RegistrySnapshotResult
 	return true
 }
 
+// Supersede any snapshot taken before the created or forked row was
+// saved. Preserve the selection we just made, even on auto-attach.
+func (h *Home) reloadAfterCreation() tea.Cmd {
+	h.ready.notify()
+	h.reloadMu.Lock()
+	reloading := h.isReloading
+	h.reloadMu.Unlock()
+	if reloading {
+		return h.startWatcherReload()
+	}
+	return nil
+}
+
 // startWatcherReload arms the watcher reload gate, marks the UI reloading,
 // bumps reloadVersion to invalidate in-flight background saves, and issues one
 // ordered sessionLoadCmd (issue #3420).
